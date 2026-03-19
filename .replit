@@ -1,6 +1,9 @@
 modules = ["nodejs-24", "postgresql-16"]
 
 [[artifacts]]
+id = "artifacts/thread-color"
+
+[[artifacts]]
 id = "artifacts/api-server"
 
 [[artifacts]]
@@ -8,9 +11,8 @@ id = "artifacts/mockup-sandbox"
 
 [deployment]
 router = "application"
-deploymentTarget = "static"
-build = ["sh", "-c", "npm install"]
-publicDir = "Public directory: public"
+deploymentTarget = "autoscale"
+build = ["sh", "-c", "pnpm --filter @workspace/thread-color run build && pnpm --filter @workspace/api-server run build"]
 
 [deployment.postBuild]
 args = ["pnpm", "store", "prune"]
