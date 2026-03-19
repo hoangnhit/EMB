@@ -8,7 +8,9 @@ id = "artifacts/mockup-sandbox"
 
 [deployment]
 router = "application"
-deploymentTarget = "autoscale"
+deploymentTarget = "static"
+build = ["sh", "-c", "npm install"]
+publicDir = "Public directory: public"
 
 [deployment.postBuild]
 args = ["pnpm", "store", "prune"]

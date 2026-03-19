@@ -23,7 +23,7 @@ BASE_PATH = "/"
 
 [services.production]
 build = ["pnpm", "--filter", "@workspace/thread-color", "run", "build"]
-publicDir = "artifacts/thread-color/dist/public"
+publicDir = "artifacts/thread-color/dist"
 serve = "static"
 
 [[services.production.rewrites]]
