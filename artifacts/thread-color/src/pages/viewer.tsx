@@ -209,7 +209,7 @@ const JEF_COLORS = [
   "#80004B","#A060B0","#C04020","#CAE0C0","#899856","#00AA00","#218A21","#5DAE94",
   "#4CBF8F","#007772","#707070","#F2FFFF","#B15818","#CB8A07","#F7927B","#986929",
   "#A27148","#7B554A","#4F3946","#523A97","#0000A0","#0096DE","#B2DD53","#FA8FBB",
-  "#DE649E","#B55066","#5E5747","#4C881F","#E4DC79","#CB8A1A","#C6AA42","#EC B02C",
+  "#DE649E","#B55066","#5E5747","#4C881F","#E4DC79","#CB8A1A","#C6AA42","#ECB02C",
   "#F88040","#FFE505","#FA7A7A","#6BE000","#38AA6C","#E3C4B4","#E3AC81",
 ];
 function parseJEF(buf: ArrayBuffer): ParsedDesign {
@@ -404,8 +404,9 @@ function renderDesign(
   scale: number, offsetX: number, offsetY: number,
   maxStitchIdx: number = Infinity, fabricType = "cloth", customBg?: string
 ) {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+  const ctxOrNull = canvas.getContext("2d");
+  if (!ctxOrNull) return;
+  const ctx = ctxOrNull;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   drawFabricTexture(ctx, canvas.width, canvas.height, fabricType, customBg);
 
