@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useTheme, mkTheme } from "@/contexts/ThemeContext";
+import { useLock } from "@/contexts/LockContext";
 
 interface FabricItem {
   id: number;
@@ -53,6 +54,7 @@ function colorToDataUrl(hex: string, name: string): string {
 export default function Fabrics() {
   const { isDark } = useTheme();
   const t = mkTheme(isDark);
+  const { unlocked } = useLock();
   const [, navigate] = useLocation();
   const [fabrics, setFabrics] = useState<FabricItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -296,15 +298,17 @@ export default function Fabrics() {
               style={subPill(compareMode, "#0ea5e9")}>
               ↔️ So sánh
             </button>
-            <button onClick={handleAddPresets}
-              title="Thêm 20 màu cơ bản (White, Black, Blue, Red...)"
-              style={subPill(false, "#f59e0b")}>
-              🎨 Màu cơ bản
-            </button>
-            <button onClick={() => setShowAdd(true)}
-              style={{ ...subPill(false, "#059669"), background: "#059669", color: "white", border: "1.5px solid #059669" }}>
-              + Thêm vải
-            </button>
+            {unlocked && (<>
+              <button onClick={handleAddPresets}
+                title="Thêm 20 màu cơ bản (White, Black, Blue, Red...)"
+                style={subPill(false, "#f59e0b")}>
+                🎨 Màu cơ bản
+              </button>
+              <button onClick={() => setShowAdd(true)}
+                style={{ ...subPill(false, "#059669"), background: "#059669", color: "white", border: "1.5px solid #059669" }}>
+                + Thêm vải
+              </button>
+            </>)}
           </div>
 
           {/* Add modal */}
@@ -568,7 +572,7 @@ export default function Fabrics() {
                   </div>
                 )}
 
-                {editId !== f.id && (
+                {editId !== f.id && unlocked && (
                   <div style={{ display: "flex", gap: 6 }}>
                     <button
                       onClick={() => { setEditId(f.id); setEditName(f.name); }}

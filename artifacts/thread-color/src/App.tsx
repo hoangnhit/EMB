@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider, useTheme } from "@/contexts/ThemeContext";
+import { LockProvider, useLock } from "@/contexts/LockContext";
 import Home from "@/pages/home";
 import Fabrics from "@/pages/fabrics";
 import Viewer from "@/pages/viewer";
@@ -40,41 +41,189 @@ function MoonIcon() {
   );
 }
 
-function ThemeToggle() {
-  const { isDark, toggle } = useTheme();
-  const [hovered, setHovered] = useState(false);
+function LockIcon({ open }: { open: boolean }) {
+  return open ? (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+      <path d="M7 11V7a5 5 0 0 1 9.9-1"/>
+    </svg>
+  ) : (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+    </svg>
+  );
+}
+
+function LockModal({ onClose }: { onClose: () => void }) {
+  const { unlock } = useLock();
+  const { isDark } = useTheme();
+  const [pw, setPw] = useState("");
+  const [error, setError] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setTimeout(() => inputRef.current?.focus(), 50);
+  }, []);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (unlock(pw)) {
+      onClose();
+    } else {
+      setError("Mật khẩu không đúng");
+      setPw("");
+    }
+  };
+
+  const overlay: React.CSSProperties = {
+    position: "fixed", inset: 0, zIndex: 10000,
+    background: "rgba(0,0,0,0.55)", backdropFilter: "blur(4px)",
+    display: "flex", alignItems: "center", justifyContent: "center",
+  };
+  const card: React.CSSProperties = {
+    background: isDark ? "#1e293b" : "white",
+    border: `1px solid ${isDark ? "#334155" : "#e5e7eb"}`,
+    borderRadius: 18, padding: "32px 28px", width: "100%", maxWidth: 340,
+    boxShadow: "0 20px 60px rgba(0,0,0,0.3)",
+  };
 
   return (
-    <div style={{ position: "fixed", top: 14, right: 14, zIndex: 9999, display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}>
-      <button
-        onClick={toggle}
-        style={{
-          background: "rgba(120,120,120,0.28)", backdropFilter: "blur(6px)",
-          border: "1px solid rgba(255,255,255,0.18)",
-          borderRadius: "50%", cursor: "pointer",
-          padding: 5, lineHeight: 0,
-          boxShadow: "0 2px 10px rgba(0,0,0,0.22)",
-          transition: "transform 0.2s",
-          transform: hovered ? "scale(1.12)" : "scale(1)",
-        }}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-      >
-        {isDark ? <SunIcon /> : <MoonIcon />}
-      </button>
-      <div style={{
-        fontSize: 11, fontWeight: 700, letterSpacing: "0.04em",
-        color: "white", textShadow: "0 1px 4px rgba(0,0,0,0.7)",
-        opacity: hovered ? 1 : 0,
-        transform: hovered ? "translateY(0)" : "translateY(-4px)",
-        transition: "opacity 0.18s, transform 0.18s",
-        pointerEvents: "none", whiteSpace: "nowrap",
-        background: "rgba(0,0,0,0.45)", borderRadius: 6,
-        padding: "2px 8px", backdropFilter: "blur(4px)",
-      }}>
-        {isDark ? "Sáng" : "Tối"}
+    <div style={overlay} onClick={onClose}>
+      <div style={card} onClick={e => e.stopPropagation()}>
+        <div style={{ textAlign: "center", marginBottom: 24 }}>
+          <div style={{ fontSize: 40, marginBottom: 8 }}>🔐</div>
+          <div style={{ fontSize: 18, fontWeight: 800, color: isDark ? "#f1f5f9" : "#111827", marginBottom: 6 }}>
+            Mở khóa chỉnh sửa
+          </div>
+          <div style={{ fontSize: 13, color: isDark ? "#94a3b8" : "#6b7280" }}>
+            Nhập mật khẩu để chỉnh sửa danh mục vải và màu chỉ
+          </div>
+        </div>
+        <form onSubmit={handleSubmit}>
+          <input
+            ref={inputRef}
+            type="password"
+            value={pw}
+            onChange={e => { setPw(e.target.value); setError(""); }}
+            placeholder="Mật khẩu..."
+            style={{
+              width: "100%", boxSizing: "border-box",
+              padding: "12px 14px", borderRadius: 10,
+              border: `2px solid ${error ? "#ef4444" : isDark ? "#334155" : "#e5e7eb"}`,
+              background: isDark ? "#0f172a" : "#f8fafc",
+              color: isDark ? "#f1f5f9" : "#111827",
+              fontSize: 15, outline: "none",
+              marginBottom: error ? 6 : 16,
+            }}
+          />
+          {error && (
+            <div style={{ fontSize: 12, color: "#ef4444", marginBottom: 12 }}>{error}</div>
+          )}
+          <button
+            type="submit"
+            style={{
+              width: "100%", padding: "12px", borderRadius: 10,
+              background: "linear-gradient(135deg, #059669, #047857)",
+              color: "white", border: "none", fontSize: 15, fontWeight: 700,
+              cursor: "pointer", boxShadow: "0 4px 14px rgba(5,150,105,0.35)",
+            }}
+          >
+            Mở khóa
+          </button>
+        </form>
+        <button
+          onClick={onClose}
+          style={{
+            width: "100%", marginTop: 10, padding: "10px",
+            borderRadius: 10, background: "transparent",
+            border: `1.5px solid ${isDark ? "#334155" : "#e5e7eb"}`,
+            color: isDark ? "#94a3b8" : "#6b7280",
+            fontSize: 13, cursor: "pointer",
+          }}
+        >
+          Hủy
+        </button>
       </div>
     </div>
+  );
+}
+
+function ThemeToggle() {
+  const { isDark, toggle } = useTheme();
+  const { unlocked, lock } = useLock();
+  const [hovered, setHovered] = useState(false);
+  const [hoveredLock, setHoveredLock] = useState(false);
+  const [showModal, setShowModal] = useState(false);
+
+  return (
+    <>
+      {showModal && <LockModal onClose={() => setShowModal(false)} />}
+      <div style={{ position: "fixed", top: 14, right: 14, zIndex: 9999, display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}>
+        <button
+          onClick={toggle}
+          style={{
+            background: "rgba(120,120,120,0.28)", backdropFilter: "blur(6px)",
+            border: "1px solid rgba(255,255,255,0.18)",
+            borderRadius: "50%", cursor: "pointer",
+            padding: 5, lineHeight: 0,
+            boxShadow: "0 2px 10px rgba(0,0,0,0.22)",
+            transition: "transform 0.2s",
+            transform: hovered ? "scale(1.12)" : "scale(1)",
+          }}
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
+        >
+          {isDark ? <SunIcon /> : <MoonIcon />}
+        </button>
+        <div style={{
+          fontSize: 11, fontWeight: 700, letterSpacing: "0.04em",
+          color: "white", textShadow: "0 1px 4px rgba(0,0,0,0.7)",
+          opacity: hovered ? 1 : 0,
+          transform: hovered ? "translateY(0)" : "translateY(-4px)",
+          transition: "opacity 0.18s, transform 0.18s",
+          pointerEvents: "none", whiteSpace: "nowrap",
+          background: "rgba(0,0,0,0.45)", borderRadius: 6,
+          padding: "2px 8px", backdropFilter: "blur(4px)",
+        }}>
+          {isDark ? "Sáng" : "Tối"}
+        </div>
+
+        <button
+          onClick={() => unlocked ? lock() : setShowModal(true)}
+          title={unlocked ? "Khóa lại" : "Mở khóa chỉnh sửa"}
+          style={{
+            background: unlocked
+              ? "rgba(5,150,105,0.85)"
+              : "rgba(120,120,120,0.28)",
+            backdropFilter: "blur(6px)",
+            border: `1px solid ${unlocked ? "rgba(5,200,120,0.5)" : "rgba(255,255,255,0.18)"}`,
+            borderRadius: "50%", cursor: "pointer",
+            padding: 9, lineHeight: 0,
+            boxShadow: unlocked ? "0 2px 12px rgba(5,150,105,0.4)" : "0 2px 10px rgba(0,0,0,0.22)",
+            transition: "all 0.2s",
+            transform: hoveredLock ? "scale(1.12)" : "scale(1)",
+            color: "white",
+          }}
+          onMouseEnter={() => setHoveredLock(true)}
+          onMouseLeave={() => setHoveredLock(false)}
+        >
+          <LockIcon open={unlocked} />
+        </button>
+        <div style={{
+          fontSize: 11, fontWeight: 700, letterSpacing: "0.04em",
+          color: "white", textShadow: "0 1px 4px rgba(0,0,0,0.7)",
+          opacity: hoveredLock ? 1 : 0,
+          transform: hoveredLock ? "translateY(0)" : "translateY(-4px)",
+          transition: "opacity 0.18s, transform 0.18s",
+          pointerEvents: "none", whiteSpace: "nowrap",
+          background: unlocked ? "rgba(5,100,60,0.75)" : "rgba(0,0,0,0.45)",
+          borderRadius: 6, padding: "2px 8px", backdropFilter: "blur(4px)",
+        }}>
+          {unlocked ? "Khóa lại" : "Mở khóa"}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -94,11 +243,13 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <ThemeProvider>
-          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-            <Router />
-          </WouterRouter>
-          <ThemeToggle />
-          <Toaster />
+          <LockProvider>
+            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+              <Router />
+            </WouterRouter>
+            <ThemeToggle />
+            <Toaster />
+          </LockProvider>
         </ThemeProvider>
       </TooltipProvider>
     </QueryClientProvider>

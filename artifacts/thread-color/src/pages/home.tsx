@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback, CSSProperties } from "react";
 import { useLocation } from "wouter";
 import { useTheme, mkTheme } from "@/contexts/ThemeContext";
+import { useLock } from "@/contexts/LockContext";
 import { detectChart, drawDebugOverlay, type DetectionResult } from "@/utils/chartDetector";
 const API = "/api";
 
@@ -258,6 +259,7 @@ function ChartImage({ chart, pins, focusedCode, locked, resetSignal }: { chart: 
 export default function Home() {
   const { isDark } = useTheme();
   const t = mkTheme(isDark);
+  const { unlocked } = useLock();
   const [, navigate] = useLocation();
   const [brand, setBrand] = useState<"all" | "gingko" | "dantuong">("all");
   const [mode, setMode] = useState<Mode>("single");
@@ -963,35 +965,31 @@ export default function Home() {
                   </span>
                 ))}
                 <span style={{ flex: 1 }} />
-                <button
-                  onClick={() => {
-                    if (isChartLocked(chart.id)) {
-                      const pass = prompt("Nhập mật khẩu để mở khoá:");
-                      if (pass === "922003") setChartLocks(prev => ({ ...prev, [chart.id]: false }));
-                      else if (pass !== null) alert("Sai mật khẩu!");
-                    } else {
-                      setChartLocks(prev => ({ ...prev, [chart.id]: true }));
-                    }
-                  }}
-                  style={{
-                    border: `1.5px solid ${isChartLocked(chart.id) ? "#d1d5db" : "#7c3aed"}`,
-                    background: isChartLocked(chart.id) ? "transparent" : "rgba(124,58,237,0.9)",
-                    color: isChartLocked(chart.id) ? t.muted : "#fff",
-                    cursor: "pointer", fontSize: 10, fontWeight: 700,
-                    padding: "2px 8px", borderRadius: 6,
-                  }}
-                >{isChartLocked(chart.id) ? "Mở khoá" : "Khoá lại"}</button>
-                {!isChartLocked(chart.id) && (
-                  <button
-                    onClick={() => setChartResets(prev => ({ ...prev, [chart.id]: (prev[chart.id] || 0) + 1 }))}
-                    style={{
-                      border: "1.5px solid #fca5a5",
-                      background: "transparent",
-                      color: "#dc2626",
-                      cursor: "pointer", fontSize: 10, fontWeight: 700,
-                      padding: "2px 8px", borderRadius: 6,
-                    }}
-                  >Reset</button>
+                {unlocked && (
+                  <>
+                    <button
+                      onClick={() => setChartLocks(prev => ({ ...prev, [chart.id]: !isChartLocked(chart.id) }))}
+                      style={{
+                        border: `1.5px solid ${isChartLocked(chart.id) ? "#d1d5db" : "#7c3aed"}`,
+                        background: isChartLocked(chart.id) ? "transparent" : "rgba(124,58,237,0.9)",
+                        color: isChartLocked(chart.id) ? t.muted : "#fff",
+                        cursor: "pointer", fontSize: 10, fontWeight: 700,
+                        padding: "2px 8px", borderRadius: 6,
+                      }}
+                    >{isChartLocked(chart.id) ? "Cho phép kéo" : "Khóa vị trí"}</button>
+                    {!isChartLocked(chart.id) && (
+                      <button
+                        onClick={() => setChartResets(prev => ({ ...prev, [chart.id]: (prev[chart.id] || 0) + 1 }))}
+                        style={{
+                          border: "1.5px solid #fca5a5",
+                          background: "transparent",
+                          color: "#dc2626",
+                          cursor: "pointer", fontSize: 10, fontWeight: 700,
+                          padding: "2px 8px", borderRadius: 6,
+                        }}
+                      >Reset</button>
+                    )}
+                  </>
                 )}
               </div>
               <div style={{
