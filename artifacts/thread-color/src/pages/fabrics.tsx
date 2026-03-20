@@ -495,7 +495,7 @@ export default function Fabrics() {
               {search ? "Không tìm thấy vải phù hợp" : "Chưa có mẫu vải nào"}
             </div>
             <div style={{ fontSize: 13 }}>
-              {search ? "Thử tìm tên khác" : "Bấm \"+ Thêm vải\" để bắt đầu"}
+              {search ? "Thử tìm tên khác" : unlocked ? "Bấm \"+ Thêm vải\" để bắt đầu" : "Mở khóa để thêm mẫu vải mới"}
             </div>
           </div>
         )}
