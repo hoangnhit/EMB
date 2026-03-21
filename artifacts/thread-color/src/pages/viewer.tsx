@@ -404,13 +404,16 @@ function hexAlpha(hex: string, a: number): string {
 function renderDesign(
   canvas: HTMLCanvasElement, design: ParsedDesign, colors: string[],
   scale: number, offsetX: number, offsetY: number,
-  maxStitchIdx: number = Infinity, fabricType = "cloth", customBg?: string
+  maxStitchIdx: number = Infinity, fabricType = "cloth", customBg?: string,
+  transparentBg = false
 ) {
   const ctxOrNull = canvas.getContext("2d");
   if (!ctxOrNull) return;
   const ctx = ctxOrNull;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  drawFabricTexture(ctx, canvas.width, canvas.height, fabricType, customBg);
+  if (!transparentBg) {
+    drawFabricTexture(ctx, canvas.width, canvas.height, fabricType, customBg);
+  }
 
   const {stitches} = design;
   if (!stitches.length) return;
@@ -757,17 +760,17 @@ export default function Viewer() {
     setActiveStep(stepIdx);
   };
 
-  const downloadPNG = () => {
+  const downloadPNG = (transparent = false) => {
     if (!design||!canvasRef.current) return;
     const offscreen = document.createElement("canvas");
     offscreen.width = canvasRef.current.width; offscreen.height = canvasRef.current.height;
     renderDesign(offscreen,design,editedColors,scaleRef.current,offsetRef.current.x,offsetRef.current.y,animMaxIdx,
-      useCustomBg ? "custom" : fabric, useCustomBg ? customBg : undefined);
+      useCustomBg ? "custom" : fabric, useCustomBg ? customBg : undefined, transparent);
     offscreen.toBlob(blob=>{
       if (!blob) return;
       const a=document.createElement("a");
       a.href=URL.createObjectURL(blob);
-      a.download=fileName.replace(/\.(dst|pes)$/i,"")+".png";
+      a.download=fileName.replace(/\.(dst|pes|pec|jef|exp)$/i,"")+(transparent?"_transparent":"")+".png";
       a.click();
     });
   };
@@ -876,15 +879,15 @@ export default function Viewer() {
 
                 {/* Download buttons */}
                 <div style={{display:"flex",gap:0,marginTop:8}}>
-                  <button onClick={downloadPNG}
+                  <button onClick={()=>downloadPNG(false)}
                     style={{flex:1,padding:"11px 0",background:"#1a1f30",border:"1px solid #2a3050",borderRight:"none",
                       borderRadius:"8px 0 0 8px",color:"#e8e8f0",cursor:"pointer",fontSize:13,fontWeight:600,display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
-                    ⬇ Download PNG
+                    ⬇ PNG + Nền
                   </button>
-                  <button disabled title="Coming soon"
+                  <button onClick={()=>downloadPNG(true)}
                     style={{flex:1,padding:"11px 0",background:"#1a1f30",border:"1px solid #2a3050",
-                      borderRadius:"0 8px 8px 0",color:"#555",cursor:"not-allowed",fontSize:13,fontWeight:600,display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
-                    📄 Save as GIF
+                      borderRadius:"0 8px 8px 0",color:"#e8e8f0",cursor:"pointer",fontSize:13,fontWeight:600,display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
+                    ⬇ PNG Xóa nền
                   </button>
                 </div>
               </div>
