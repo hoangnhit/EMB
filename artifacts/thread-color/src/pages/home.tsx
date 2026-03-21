@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { useTheme, mkTheme } from "@/contexts/ThemeContext";
 import { useLock } from "@/contexts/LockContext";
 import { detectChart, drawDebugOverlay, type DetectionResult } from "@/utils/chartDetector";
+import { danhtuongColumns, DANTUONG_TOTAL } from "@/data/danhtuong-threads";
 const API = "/api";
 
 /* ─── DATA ─────────────────────────────────────────────────────── */
@@ -357,6 +358,103 @@ const ChartImage = forwardRef<ChartImageHandle, { chart: typeof CHARTS[0]; pins:
     </div>
   );
 });
+
+/* ─── DANH TƯỜNG SECTION ────────────────────────────────────────── */
+const DT_GROUPS = Array.from({ length: 15 }, (_, i) => {
+  const start = i * 5 + 1;
+  const end = start + 4;
+  return { label: `Cột ${start} – ${end}`, cols: Array.from({ length: 5 }, (_, j) => start + j) };
+});
+
+function DanhTuongSection({ t, q1 }: { t: ReturnType<typeof mkTheme>; q1: string }) {
+  const query = q1.trim().toUpperCase();
+  const matchCols = query
+    ? Object.entries(danhtuongColumns).filter(([, codes]) =>
+        codes.some(c => c.toUpperCase().includes(query))
+      ).map(([k]) => Number(k))
+    : [];
+
+  return (
+    <div style={{ padding: "12px 0 0" }}>
+      <div style={{ textAlign: "center", marginBottom: 12 }}>
+        <span style={{ fontSize: 12, color: t.muted }}>
+          Tổng {DANTUONG_TOTAL} mã · 75 cột
+        </span>
+      </div>
+
+      {query && (
+        <div style={{ marginBottom: 12, padding: "8px 12px", background: t.seg, borderRadius: 8, fontSize: 12, color: t.text2 }}>
+          {matchCols.length > 0
+            ? <>Tìm thấy <b style={{ color: t.text }}>{matchCols.length}</b> cột chứa "<b style={{ color: "#059669" }}>{query}</b>"</>
+            : <>Không tìm thấy "<b>{query}</b>" trong bảng Danh tường</>}
+        </div>
+      )}
+
+      {DT_GROUPS.map((grp) => {
+        const hasMatch = !query || grp.cols.some(c => matchCols.includes(c));
+        if (query && !hasMatch) return null;
+        return (
+          <div key={grp.label} style={{ marginBottom: 20 }}>
+            <div style={{
+              display: "flex", alignItems: "center", gap: 8, marginBottom: 8,
+              borderLeft: `3px solid #3b82f6`, paddingLeft: 10,
+            }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: t.text, letterSpacing: 1, textTransform: "uppercase" }}>
+                {grp.label}
+              </span>
+            </div>
+            <div style={{
+              display: "grid",
+              gridTemplateColumns: `repeat(${grp.cols.length}, 1fr)`,
+              gap: 4,
+              background: t.card,
+              borderRadius: 10,
+              border: `1px solid ${t.border}`,
+              padding: 8,
+              overflowX: "auto",
+            }}>
+              {grp.cols.map(colNum => {
+                const codes = danhtuongColumns[colNum] || [];
+                const isColMatch = matchCols.includes(colNum);
+                return (
+                  <div key={colNum} style={{ minWidth: 72 }}>
+                    <div style={{
+                      textAlign: "center", fontWeight: 800, fontSize: 13,
+                      padding: "4px 0 6px",
+                      color: isColMatch ? "#3b82f6" : t.text,
+                      borderBottom: `2px solid ${isColMatch ? "#3b82f6" : t.border}`,
+                      marginBottom: 4,
+                    }}>
+                      {colNum}
+                    </div>
+                    {codes.map((code, idx) => {
+                      const hit = query && code.toUpperCase().includes(query);
+                      return (
+                        <div key={idx} style={{
+                          fontSize: 11,
+                          fontFamily: "monospace",
+                          padding: "3px 4px",
+                          borderRadius: 4,
+                          color: hit ? "#fff" : t.text2,
+                          background: hit ? "#3b82f6" : "transparent",
+                          fontWeight: hit ? 700 : 400,
+                          whiteSpace: "nowrap",
+                          textAlign: "center",
+                        }}>
+                          {code}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 /* ─── MAIN ──────────────────────────────────────────────────────── */
 export default function Home() {
@@ -1000,18 +1098,23 @@ export default function Home() {
 
           </>)}
 
-          {/* ── DANH TƯỜNG placeholder ── */}
+          {/* ── DANH TƯỜNG DATA ── */}
           {brand === "dantuong" && (
-            <div style={{ padding: "28px 0 20px", textAlign: "center", color: t.muted }}>
-              <div style={{ fontSize: 36, marginBottom: 12 }}>🪡</div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: t.text, marginBottom: 6 }}>Chỉ danh tường</div>
-              <div style={{ fontSize: 13, color: t.muted, lineHeight: 1.6 }}>
-                Dữ liệu bảng màu chỉ danh tường<br/>đang được cập nhật.
+            <>
+              <div style={{ ...inputBox(foc1), marginBottom: 8 }}>
+                <span style={{ fontSize: 16 }}>🪡</span>
+                <input
+                  autoFocus
+                  type="search" value={q1}
+                  onChange={e => setQ1(e.target.value)}
+                  onFocus={() => setFoc1(true)} onBlur={() => setFoc1(false)}
+                  placeholder="Nhập mã chỉ: D538, DT540, ST101..."
+                  style={{ flex: 1, border: "none", outline: "none", fontSize: 16, color: t.text, background: "transparent", fontFamily: "monospace", fontWeight: 600 }}
+                />
+                {q1 && <button onClick={() => setQ1("")} style={{ border: "none", background: t.seg, color: t.text2, borderRadius: "50%", width: 22, height: 22, cursor: "pointer", fontSize: 12, padding: 0 }}>✕</button>}
               </div>
-              <div style={{ marginTop: 16, display: "inline-block", background: t.seg, borderRadius: 8, padding: "6px 16px", fontSize: 12, color: t.text2 }}>
-                Sắp ra mắt
-              </div>
-            </div>
+              <DanhTuongSection t={t} q1={q1} />
+            </>
           )}
 
         </div>

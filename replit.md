@@ -93,8 +93,11 @@ Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHea
 
 ### `artifacts/thread-color` (`@workspace/thread-color`)
 
-React + Vite frontend for Gingko Brand embroidery thread color lookup. Routes:
+React + Vite frontend for GINGKO & Danh tường brand embroidery thread color lookup. Routes:
 - `/` — Home: search thread codes (single/compare/scan modes), chart photo highlighting
+  - Brand filter: "Tất cả" (all), "GINGKO", "Danh tường"
+  - Danh tường section: 75 columns of thread codes (1828 total), grouped into sections of 5 columns, with search/filter
+  - Data: `src/data/threads.ts` (GINGKO), `src/data/danhtuong-threads.ts` (Danh tường, 75 columns)
 - `/fabrics` — Fabric catalog: external image URLs served via proxy, CRUD from DB
 - `/viewer` — Embroidery file viewer: upload .pes/.dst files and render stitches on canvas
   - DST parser: custom implementation from manthrax/DSTLoader.js bit spec (1,3,9,27,81 ternary encoding)
