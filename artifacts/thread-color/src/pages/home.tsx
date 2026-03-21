@@ -1574,8 +1574,8 @@ export default function Home() {
         })}
       </main>}
 
-      {/* ── FLOATING PANEL: scan found codes ── */}
-      {brand !== "dantuong" && mode === "scan" && scanFound.length > 0 && (
+      {/* ── FLOATING PANEL: Gingko found codes (all modes) ── */}
+      {brand !== "dantuong" && pins.length > 0 && (
         <div style={{
           position: "fixed", right: 10, top: "50%", transform: "translateY(-50%)",
           width: 88, zIndex: 50,
@@ -1592,28 +1592,30 @@ export default function Home() {
             background: isDark ? "#1a3a2a" : "#f0fdf4",
             borderRadius: "12px 12px 0 0",
           }}>
-            <div style={{ fontSize: 10, fontWeight: 800, color: "#059669", letterSpacing: "0.04em" }}>✅ {scanFound.length} MÃ</div>
+            <div style={{ fontSize: 10, fontWeight: 800, color: "#059669", letterSpacing: "0.04em" }}>✅ {pins.length} MÃ</div>
             <div style={{ fontSize: 9, color: t.muted, marginTop: 1 }}>Bấm để xem</div>
           </div>
           <div style={{ overflow: "auto", padding: "6px 5px", display: "flex", flexDirection: "column", gap: 4, flex: 1 }}>
-            {scanFound.map((h, i) => {
+            {pins.map((p, i) => {
+              const h = p.hit;
               const isSelected = focusedScan?.code === h.code;
+              const slotColor = p.slotStyle.border;
               return (
                 <button
-                  key={i}
+                  key={`${h.code}-${i}`}
                   onClick={() => scrollToCode(h)}
                   title={`Cột ${h.col} · Hàng ${h.row + 1}`}
                   style={{
                     border: "1.5px solid",
-                    borderColor: isSelected ? "#059669" : "#fde68a",
+                    borderColor: isSelected ? slotColor : "#d1d5db",
                     borderRadius: 8,
                     padding: "5px 3px",
                     fontSize: 10.5,
                     fontWeight: 700,
                     fontFamily: "monospace",
                     cursor: "pointer",
-                    background: isSelected ? "#059669" : "#fef3c7",
-                    color: isSelected ? "white" : "#92400e",
+                    background: isSelected ? slotColor : (isDark ? "#374151" : "#f9fafb"),
+                    color: isSelected ? "white" : t.text,
                     textAlign: "center",
                     transition: "all 0.18s",
                     width: "100%",
@@ -1629,9 +1631,8 @@ export default function Home() {
         </div>
       )}
 
-
-      {/* ── FLOATING PANEL: DT scan found codes ── */}
-      {brand === "dantuong" && mode === "scan" && dtScanFound.length > 0 && (
+      {/* ── FLOATING PANEL: DT found codes (all modes) ── */}
+      {brand === "dantuong" && dtPins.length > 0 && (
         <div style={{
           position: "fixed", right: 10, top: "50%", transform: "translateY(-50%)",
           width: 88, zIndex: 50,
@@ -1648,27 +1649,29 @@ export default function Home() {
             background: isDark ? "#1e3a5f" : "#eff6ff",
             borderRadius: "12px 12px 0 0",
           }}>
-            <div style={{ fontSize: 10, fontWeight: 800, color: "#3b82f6", letterSpacing: "0.04em" }}>✅ {dtScanFound.length} MÃ</div>
+            <div style={{ fontSize: 10, fontWeight: 800, color: "#3b82f6", letterSpacing: "0.04em" }}>✅ {dtPins.length} MÃ</div>
             <div style={{ fontSize: 9, color: t.muted, marginTop: 1 }}>Bấm để xem</div>
           </div>
           <div style={{ overflow: "auto", padding: "6px 5px", display: "flex", flexDirection: "column", gap: 4, flex: 1 }}>
-            {dtScanFound.map((h, i) => {
+            {dtPins.map((p, i) => {
+              const h = p.hit;
               const isSelected = focusedDtScan?.code === h.code;
+              const slotColor = p.slotStyle.border;
               return (
                 <button
-                  key={i}
+                  key={`${h.code}-${i}`}
                   onClick={() => scrollToDtCode(h)}
                   title={`Cột ${h.colNum} · Hàng ${h.row + 1}`}
                   style={{
                     border: "1.5px solid",
-                    borderColor: isSelected ? "#3b82f6" : "#93c5fd",
+                    borderColor: isSelected ? slotColor : "#93c5fd",
                     borderRadius: 8,
                     padding: "5px 3px",
                     fontSize: 10.5,
                     fontWeight: 700,
                     fontFamily: "monospace",
                     cursor: "pointer",
-                    background: isSelected ? "#3b82f6" : "#dbeafe",
+                    background: isSelected ? slotColor : "#dbeafe",
                     color: isSelected ? "white" : "#1e40af",
                     textAlign: "center",
                     transition: "all 0.18s",
