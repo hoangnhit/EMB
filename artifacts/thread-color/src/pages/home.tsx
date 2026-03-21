@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, CSSProperties } from "react";
+import { useState, useRef, useEffect, useCallback, useImperativeHandle, forwardRef, CSSProperties } from "react";
 import { useLocation } from "wouter";
 import { useTheme, mkTheme } from "@/contexts/ThemeContext";
 import { useLock } from "@/contexts/LockContext";
@@ -160,12 +160,65 @@ async function deleteOffsetsFromServer(chartId: string) {
   } catch {}
 }
 
-function ChartImage({ chart, pins, focusedCode, locked, resetSignal }: { chart: typeof CHARTS[0]; pins: { hit: Hit; slotStyle: typeof SLOT_STYLES[0] }[]; focusedCode?: string | null; locked: boolean; resetSignal: number }) {
+type ChartImageHandle = { autoCalibrate: () => Promise<void> };
+
+const ChartImage = forwardRef<ChartImageHandle, { chart: typeof CHARTS[0]; pins: { hit: Hit; slotStyle: typeof SLOT_STYLES[0] }[]; focusedCode?: string | null; locked: boolean; resetSignal: number }>(function ChartImage({ chart, pins, focusedCode, locked, resetSignal }, ref) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [offsets, setOffsets] = useState<OffsetsMap>({});
   const [dragKey, setDragKey] = useState<string | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const autoCalibrate = useCallback(async () => {
+    try {
+      const imgEl = new Image();
+      imgEl.crossOrigin = "anonymous";
+      const imgSrc = `${import.meta.env.BASE_URL}${chart.file.replace(/^\//, "")}`;
+      await new Promise<void>((resolve, reject) => {
+        imgEl.onload = () => resolve();
+        imgEl.onerror = reject;
+        imgEl.src = imgSrc;
+      });
+      const W = imgEl.naturalWidth;
+      const H = imgEl.naturalHeight;
+      const cvs = document.createElement("canvas");
+      cvs.width = W;
+      cvs.height = H;
+      const ctx = cvs.getContext("2d")!;
+      ctx.drawImage(imgEl, 0, 0);
+      const imageData = ctx.getImageData(0, 0, W, H);
+      const det = detectChart(imageData);
+
+      const newOffsets: OffsetsMap = {};
+      const detCols = det.columns;
+      const nCols = Math.min(chart.columns.length, detCols.length);
+
+      for (let ci = 0; ci < nCols; ci++) {
+        const col = chart.columns[ci];
+        const detCol = detCols[ci];
+        const nItems = Math.min(col.codes.length, detCol.matches.length);
+        for (let ri = 0; ri < nItems; ri++) {
+          const key = `badge-${col.name}-${ri}`;
+          const m = detCol.matches[ri];
+          const detectedXPct = m.labelCenter.x / W;
+          const detectedYPct = m.swatchCenter.y / H;
+          const hardcodedXPct = col.xPct;
+          const hardcodedYPct = rowYPct(chart.id, ri);
+          newOffsets[key] = {
+            dx: detectedXPct - hardcodedXPct,
+            dy: detectedYPct - hardcodedYPct,
+          };
+        }
+      }
+
+      setOffsets(newOffsets);
+      await saveOffsetsToServer(chart.id, newOffsets);
+    } catch (err) {
+      console.error("Auto-calibrate failed:", err);
+    }
+  }, [chart]);
+
+  useImperativeHandle(ref, () => ({ autoCalibrate }), [autoCalibrate]);
 
   useEffect(() => {
     fetchAllOffsets().then(all => {
@@ -303,7 +356,7 @@ function ChartImage({ chart, pins, focusedCode, locked, resetSignal }: { chart: 
       </div>
     </div>
   );
-}
+});
 
 /* ─── MAIN ──────────────────────────────────────────────────────── */
 export default function Home() {
@@ -325,6 +378,8 @@ export default function Home() {
   const [scrolled, setScrolled] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const chartRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const chartImageRefs = useRef<Record<string, ChartImageHandle | null>>({});
+  const [calibrating, setCalibrating] = useState<Record<string, boolean>>({});
   const topRef = useRef<HTMLDivElement>(null);
 
   // OCR state
@@ -1027,6 +1082,23 @@ export default function Home() {
                         padding: "2px 8px", borderRadius: 6,
                       }}
                     >{isChartLocked(chart.id) ? "Cho phép kéo" : "Khóa vị trí"}</button>
+                    <button
+                      disabled={!!calibrating[chart.id]}
+                      onClick={async () => {
+                        setCalibrating(prev => ({ ...prev, [chart.id]: true }));
+                        await chartImageRefs.current[chart.id]?.autoCalibrate();
+                        setCalibrating(prev => ({ ...prev, [chart.id]: false }));
+                      }}
+                      style={{
+                        border: "1.5px solid #059669",
+                        background: calibrating[chart.id] ? "rgba(5,150,105,0.9)" : "transparent",
+                        color: calibrating[chart.id] ? "#fff" : "#059669",
+                        cursor: calibrating[chart.id] ? "wait" : "pointer",
+                        fontSize: 10, fontWeight: 700,
+                        padding: "2px 8px", borderRadius: 6,
+                        opacity: calibrating[chart.id] ? 0.7 : 1,
+                      }}
+                    >{calibrating[chart.id] ? "Đang quét..." : "🎯 Tự động căn chỉnh"}</button>
                     {!isChartLocked(chart.id) && (
                       <button
                         onClick={() => setChartResets(prev => ({ ...prev, [chart.id]: (prev[chart.id] || 0) + 1 }))}
@@ -1053,7 +1125,7 @@ export default function Home() {
                 transition: "all 0.35s cubic-bezier(0.4,0,0.2,1)",
                 background: t.card,
               }}>
-                <ChartImage chart={chart} pins={chartPins} focusedCode={mode === "scan" ? focusedScan?.code ?? null : null} locked={isChartLocked(chart.id)} resetSignal={chartResets[chart.id] || 0} />
+                <ChartImage ref={el => { chartImageRefs.current[chart.id] = el; }} chart={chart} pins={chartPins} focusedCode={mode === "scan" ? focusedScan?.code ?? null : null} locked={isChartLocked(chart.id)} resetSignal={chartResets[chart.id] || 0} />
               </div>
             </div>
           );
