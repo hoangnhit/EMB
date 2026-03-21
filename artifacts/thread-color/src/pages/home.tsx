@@ -363,7 +363,12 @@ const ChartImage = forwardRef<ChartImageHandle, { chart: typeof CHARTS[0]; pins:
 const DT_GROUPS = Array.from({ length: 15 }, (_, i) => {
   const start = i * 5 + 1;
   const end = start + 4;
-  return { label: `Cột ${start} – ${end}`, cols: Array.from({ length: 5 }, (_, j) => start + j) };
+  const imgNum = String(i + 1).padStart(2, "0");
+  return {
+    label: `Cột ${start} – ${end}`,
+    cols: Array.from({ length: 5 }, (_, j) => start + j),
+    img: `${import.meta.env.BASE_URL}charts/danhtuong/dt_${imgNum}.png`,
+  };
 });
 
 function DanhTuongSection({ t, q1 }: { t: ReturnType<typeof mkTheme>; q1: string }) {
@@ -390,11 +395,11 @@ function DanhTuongSection({ t, q1 }: { t: ReturnType<typeof mkTheme>; q1: string
         </div>
       )}
 
-      {DT_GROUPS.map((grp) => {
+      {DT_GROUPS.map((grp, gi) => {
         const hasMatch = !query || grp.cols.some(c => matchCols.includes(c));
         if (query && !hasMatch) return null;
         return (
-          <div key={grp.label} style={{ marginBottom: 20 }}>
+          <div key={grp.label} style={{ marginBottom: 28 }}>
             <div style={{
               display: "flex", alignItems: "center", gap: 8, marginBottom: 8,
               borderLeft: `3px solid #3b82f6`, paddingLeft: 10,
@@ -404,50 +409,64 @@ function DanhTuongSection({ t, q1 }: { t: ReturnType<typeof mkTheme>; q1: string
               </span>
             </div>
             <div style={{
-              display: "grid",
-              gridTemplateColumns: `repeat(${grp.cols.length}, 1fr)`,
-              gap: 4,
               background: t.card,
-              borderRadius: 10,
+              borderRadius: 12,
               border: `1px solid ${t.border}`,
-              padding: 8,
-              overflowX: "auto",
+              overflow: "hidden",
             }}>
-              {grp.cols.map(colNum => {
-                const codes = danhtuongColumns[colNum] || [];
-                const isColMatch = matchCols.includes(colNum);
-                return (
-                  <div key={colNum} style={{ minWidth: 72 }}>
-                    <div style={{
-                      textAlign: "center", fontWeight: 800, fontSize: 13,
-                      padding: "4px 0 6px",
-                      color: isColMatch ? "#3b82f6" : t.text,
-                      borderBottom: `2px solid ${isColMatch ? "#3b82f6" : t.border}`,
-                      marginBottom: 4,
-                    }}>
-                      {colNum}
+              <img
+                src={grp.img}
+                alt={grp.label}
+                loading="lazy"
+                style={{
+                  width: "100%",
+                  display: "block",
+                  borderBottom: `1px solid ${t.border}`,
+                }}
+              />
+              <div style={{
+                display: "grid",
+                gridTemplateColumns: `repeat(${grp.cols.length}, 1fr)`,
+                gap: 4,
+                padding: 8,
+                overflowX: "auto",
+              }}>
+                {grp.cols.map(colNum => {
+                  const codes = danhtuongColumns[colNum] || [];
+                  const isColMatch = matchCols.includes(colNum);
+                  return (
+                    <div key={colNum} style={{ minWidth: 72 }}>
+                      <div style={{
+                        textAlign: "center", fontWeight: 800, fontSize: 13,
+                        padding: "4px 0 6px",
+                        color: isColMatch ? "#3b82f6" : t.text,
+                        borderBottom: `2px solid ${isColMatch ? "#3b82f6" : t.border}`,
+                        marginBottom: 4,
+                      }}>
+                        {colNum}
+                      </div>
+                      {codes.map((code, idx) => {
+                        const hit = query && code.toUpperCase().includes(query);
+                        return (
+                          <div key={idx} style={{
+                            fontSize: 11,
+                            fontFamily: "monospace",
+                            padding: "3px 4px",
+                            borderRadius: 4,
+                            color: hit ? "#fff" : t.text2,
+                            background: hit ? "#3b82f6" : "transparent",
+                            fontWeight: hit ? 700 : 400,
+                            whiteSpace: "nowrap",
+                            textAlign: "center",
+                          }}>
+                            {code}
+                          </div>
+                        );
+                      })}
                     </div>
-                    {codes.map((code, idx) => {
-                      const hit = query && code.toUpperCase().includes(query);
-                      return (
-                        <div key={idx} style={{
-                          fontSize: 11,
-                          fontFamily: "monospace",
-                          padding: "3px 4px",
-                          borderRadius: 4,
-                          color: hit ? "#fff" : t.text2,
-                          background: hit ? "#3b82f6" : "transparent",
-                          fontWeight: hit ? 700 : 400,
-                          whiteSpace: "nowrap",
-                          textAlign: "center",
-                        }}>
-                          {code}
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           </div>
         );
