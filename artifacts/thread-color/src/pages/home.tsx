@@ -368,8 +368,25 @@ const DT_GROUPS = Array.from({ length: 15 }, (_, i) => {
     label: `Cột ${start} – ${end}`,
     cols: Array.from({ length: 5 }, (_, j) => start + j),
     img: `${import.meta.env.BASE_URL}charts/danhtuong/dt_${imgNum}.png`,
+    horizontal: i >= 12,
   };
 });
+
+const DT_VERT_X = [0.055, 0.250, 0.450, 0.650, 0.850];
+const DT_VERT_TOP = 0.038;
+const DT_VERT_BOT = 0.970;
+const DT_HORIZ_Y = [0.88, 0.70, 0.51, 0.32, 0.10];
+const DT_HORIZ_LEFT = 0.03;
+const DT_HORIZ_RIGHT = 0.97;
+
+function dtBadgePos(gi: number, colIdx: number, rowIdx: number, rowCount: number): { xPct: number; yPct: number } {
+  if (gi < 12) {
+    const span = rowCount > 1 ? (DT_VERT_BOT - DT_VERT_TOP) / (rowCount - 1) : 0;
+    return { xPct: DT_VERT_X[colIdx], yPct: DT_VERT_TOP + rowIdx * span };
+  }
+  const span = rowCount > 1 ? (DT_HORIZ_RIGHT - DT_HORIZ_LEFT) / (rowCount - 1) : 0;
+  return { xPct: DT_HORIZ_LEFT + rowIdx * span, yPct: DT_HORIZ_Y[colIdx] };
+}
 
 function DanhTuongSection({ t, q1 }: { t: ReturnType<typeof mkTheme>; q1: string }) {
   const query = q1.trim().toUpperCase();
@@ -408,69 +425,89 @@ function DanhTuongSection({ t, q1 }: { t: ReturnType<typeof mkTheme>; q1: string
                 {grp.label}
               </span>
             </div>
-            <div style={{
-              background: t.card,
-              borderRadius: 12,
-              border: `1px solid ${t.border}`,
-              overflow: "hidden",
-            }}>
-              <img
-                src={grp.img}
-                alt={grp.label}
-                loading="lazy"
-                style={{
-                  width: "100%",
-                  display: "block",
-                  borderBottom: `1px solid ${t.border}`,
-                }}
-              />
-              <div style={{
-                display: "grid",
-                gridTemplateColumns: `repeat(${grp.cols.length}, 1fr)`,
-                gap: 4,
-                padding: 8,
-                overflowX: "auto",
-              }}>
-                {grp.cols.map(colNum => {
-                  const codes = danhtuongColumns[colNum] || [];
-                  const isColMatch = matchCols.includes(colNum);
-                  return (
-                    <div key={colNum} style={{ minWidth: 72 }}>
-                      <div style={{
-                        textAlign: "center", fontWeight: 800, fontSize: 13,
-                        padding: "4px 0 6px",
-                        color: isColMatch ? "#3b82f6" : t.text,
-                        borderBottom: `2px solid ${isColMatch ? "#3b82f6" : t.border}`,
-                        marginBottom: 4,
-                      }}>
-                        {colNum}
-                      </div>
-                      {codes.map((code, idx) => {
-                        const hit = query && code.toUpperCase().includes(query);
-                        return (
-                          <div key={idx} style={{
-                            fontSize: 11,
-                            fontFamily: "monospace",
-                            padding: "3px 4px",
-                            borderRadius: 4,
-                            color: hit ? "#fff" : t.text2,
-                            background: hit ? "#3b82f6" : "transparent",
-                            fontWeight: hit ? 700 : 400,
-                            whiteSpace: "nowrap",
-                            textAlign: "center",
-                          }}>
-                            {code}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <DtChartOverlay grp={grp} gi={gi} query={query} matchCols={matchCols} t={t} />
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function DtChartOverlay({ grp, gi, query, matchCols, t }: {
+  grp: typeof DT_GROUPS[number]; gi: number; query: string; matchCols: number[];
+  t: ReturnType<typeof mkTheme>;
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const update = () => {
+      const img = el.querySelector("img");
+      if (img) setSize({ w: img.offsetWidth, h: img.offsetHeight });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  return (
+    <div style={{ overflow: "hidden", borderRadius: 12, border: `1px solid ${t.border}` }}>
+      <div ref={wrapRef} style={{ position: "relative", userSelect: "none" }}>
+        <img
+          src={grp.img}
+          alt={grp.label}
+          loading="lazy"
+          style={{ display: "block", width: "100%", pointerEvents: "none" }}
+          draggable={false}
+          onLoad={() => {
+            const img = wrapRef.current?.querySelector("img");
+            if (img) setSize({ w: img.offsetWidth, h: img.offsetHeight });
+          }}
+        />
+        {size.w > 0 && grp.cols.map((colNum, colIdx) => {
+          const codes = danhtuongColumns[colNum] || [];
+          return codes.map((code, rowIdx) => {
+            const { xPct, yPct } = dtBadgePos(gi, colIdx, rowIdx, codes.length);
+            const hit = query && code.toUpperCase().includes(query);
+            const isVertical = gi < 12;
+            const badgeH = isVertical
+              ? Math.max(12, ((DT_VERT_BOT - DT_VERT_TOP) / codes.length) * size.h * 0.55)
+              : Math.max(12, 14);
+            const fontSize = Math.max(6, Math.min(11, badgeH * 0.65));
+            return (
+              <div
+                key={`${colNum}-${rowIdx}`}
+                style={{
+                  position: "absolute",
+                  left: xPct * size.w,
+                  top: yPct * size.h,
+                  transform: "translate(-50%, -50%)",
+                  padding: `${fontSize * 0.15}px ${fontSize * 0.45}px`,
+                  borderRadius: 3,
+                  fontSize,
+                  fontWeight: hit ? 800 : 700,
+                  fontFamily: "monospace",
+                  whiteSpace: "nowrap",
+                  lineHeight: 1,
+                  pointerEvents: "none",
+                  zIndex: hit ? 10 : 1,
+                  background: hit ? "rgba(5,150,105,0.92)" : "rgba(255,255,255,0.93)",
+                  color: hit ? "#fff" : "#111",
+                  boxShadow: hit
+                    ? "0 0 0 1.5px #059669, 0 2px 8px rgba(5,150,105,0.5)"
+                    : "0 1px 3px rgba(0,0,0,0.25)",
+                  animation: hit && query.length >= 3 ? "pulse-green 1.4s ease-in-out infinite" : "none",
+                }}
+              >
+                {code}
+              </div>
+            );
+          });
+        })}
+      </div>
     </div>
   );
 }
@@ -1323,6 +1360,10 @@ export default function Home() {
         @keyframes pc {
           0%,100% { box-shadow: 0 0 0 2.5px #059669, 0 0 10px rgba(5,150,105,0.6); }
           50%      { box-shadow: 0 0 0 5px   #059669, 0 0 24px rgba(5,150,105,0.9); }
+        }
+        @keyframes pulse-green {
+          0%,100% { box-shadow: 0 0 0 2px #059669, 0 0 8px rgba(5,150,105,0.5); }
+          50%      { box-shadow: 0 0 0 4px #059669, 0 0 18px rgba(5,150,105,0.85); }
         }
         input[type="search"]::-webkit-search-cancel-button { display: none; }
         * { box-sizing: border-box; }
