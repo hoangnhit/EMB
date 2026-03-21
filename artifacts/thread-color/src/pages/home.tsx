@@ -400,17 +400,9 @@ function extractDtCodes(text: string): string[] {
 const DT_VERT_X = [0.055, 0.250, 0.450, 0.650, 0.850];
 const DT_VERT_TOP = 0.038;
 const DT_VERT_BOT = 0.970;
-const DT_HORIZ_Y = [0.88, 0.70, 0.51, 0.32, 0.10];
-const DT_HORIZ_LEFT = 0.03;
-const DT_HORIZ_RIGHT = 0.97;
-
-function dtBadgePos(gi: number, colIdx: number, rowIdx: number, rowCount: number): { xPct: number; yPct: number } {
-  if (gi < 12) {
-    const span = rowCount > 1 ? (DT_VERT_BOT - DT_VERT_TOP) / (rowCount - 1) : 0;
-    return { xPct: DT_VERT_X[colIdx], yPct: DT_VERT_TOP + rowIdx * span };
-  }
-  const span = rowCount > 1 ? (DT_HORIZ_RIGHT - DT_HORIZ_LEFT) / (rowCount - 1) : 0;
-  return { xPct: DT_HORIZ_LEFT + rowIdx * span, yPct: DT_HORIZ_Y[colIdx] };
+function dtBadgePos(_gi: number, colIdx: number, rowIdx: number, rowCount: number): { xPct: number; yPct: number } {
+  const span = rowCount > 1 ? (DT_VERT_BOT - DT_VERT_TOP) / (rowCount - 1) : 0;
+  return { xPct: DT_VERT_X[colIdx], yPct: DT_VERT_TOP + rowIdx * span };
 }
 
 /* ─── DT CHART IMAGE (full feature parity with Gingko ChartImage) ─ */
@@ -504,10 +496,7 @@ const DtChartImage = forwardRef<{ id: string }, {
           const highlighted = pinnedCodes.has(code);
           const s = focused ? FOCUSED_SCAN_STYLE : (pinStyle ?? null);
           const isDragging = !locked && dragKey === key;
-          const isVertical = gi < 12;
-          const badgeH = isVertical
-            ? Math.max(12, ((DT_VERT_BOT - DT_VERT_TOP) / codes.length) * size.h * 0.55)
-            : Math.max(12, 14);
+          const badgeH = Math.max(12, ((DT_VERT_BOT - DT_VERT_TOP) / codes.length) * size.h * 0.55);
           const fontSize = Math.max(6, Math.min(11, badgeH * 0.65));
           return (
             <div
