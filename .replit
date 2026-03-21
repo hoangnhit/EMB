@@ -11,7 +11,7 @@ id = "artifacts/mockup-sandbox"
 
 [deployment]
 router = "application"
-deploymentTarget = "autoscale"
+deploymentTarget = "static"
 build = ["sh", "-c", "pnpm --filter @workspace/thread-color run build && pnpm --filter @workspace/api-server run build"]
 publicDir = "artifacts/thread-color/dist"
 
