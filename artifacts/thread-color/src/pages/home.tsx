@@ -568,7 +568,7 @@ export default function Home() {
   const t = mkTheme(isDark);
   const { unlocked } = useLock();
   const [, navigate] = useLocation();
-  const [brand, setBrand] = useState<"all" | "gingko" | "dantuong">("all");
+  const [brand, setBrand] = useState<"all" | "gingko" | "dantuong">(() => { const p = new URLSearchParams(window.location.search); return (p.get("brand") as any) || "all"; });
   const [mode, setMode] = useState<Mode>("single");
   const [q1, setQ1] = useState("");
   const [q2, setQ2] = useState("");
@@ -1513,13 +1513,14 @@ export default function Home() {
         <div style={{ textAlign: "center", marginBottom: 16 }}>
           <span style={{ fontSize: 12, color: t.muted }}>Tổng {DANTUONG_TOTAL} mã · 75 cột</span>
         </div>
-        {DT_GROUPS.map((grp, gi) => {
+        {DT_GROUPS.filter(g => !new URLSearchParams(window.location.search).get("chart") || g.id === new URLSearchParams(window.location.search).get("chart")).map((grp, gi) => {
           const chartDtPins = dtPins.filter(p => p.hit.groupId === grp.id);
           const isActive = chartDtPins.length > 0;
           const isFocused = focusedDtScan?.groupId === grp.id;
           return (
             <div
               key={grp.id}
+              id={`dt-chart-${grp.id}`}
               ref={el => { dtChartRefs.current[grp.id] = el; }}
               style={{ marginBottom: 28 }}
             >
