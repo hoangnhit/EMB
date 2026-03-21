@@ -129,9 +129,18 @@ async function fetchAllOffsets(): Promise<Record<string, OffsetsMap>> {
   _serverOffsetsFetching = true;
   try {
     const res = await fetch(`${API}/chart-offsets`);
-    if (res.ok) _serverOffsetsCache = await res.json();
-    else _serverOffsetsCache = {};
-  } catch { _serverOffsetsCache = {}; }
+    if (res.ok) {
+      _serverOffsetsCache = await res.json();
+      const keys = Object.keys(_serverOffsetsCache!);
+      console.log(`[offsets] loaded ${keys.length} charts:`, keys.map(k => `${k}(${Object.keys(_serverOffsetsCache![k]).length})`).join(", "));
+    } else {
+      console.error(`[offsets] fetch failed: ${res.status}`);
+      _serverOffsetsCache = {};
+    }
+  } catch (e) {
+    console.error("[offsets] fetch error:", e);
+    _serverOffsetsCache = {};
+  }
   _serverOffsetsFetching = false;
   _serverOffsetsListeners.forEach(fn => fn());
   _serverOffsetsListeners.length = 0;
@@ -147,8 +156,16 @@ async function saveOffsetsToServer(chartId: string, offsets: OffsetsMap) {
       headers: { "Content-Type": "application/json", "X-Admin-Password": ADMIN_PW },
       body: JSON.stringify({ offsets }),
     });
-    if (res.ok && _serverOffsetsCache) _serverOffsetsCache[chartId] = offsets;
-  } catch {}
+    if (res.ok) {
+      if (_serverOffsetsCache) _serverOffsetsCache[chartId] = offsets;
+      console.log(`[offsets] saved ${chartId}: ${Object.keys(offsets).length} badges`);
+    } else {
+      const err = await res.text();
+      console.error(`[offsets] save failed ${chartId}: ${res.status} ${err}`);
+    }
+  } catch (e) {
+    console.error(`[offsets] save error ${chartId}:`, e);
+  }
 }
 
 async function deleteOffsetsFromServer(chartId: string) {
