@@ -3,7 +3,12 @@ import { db, chartOffsetsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 
 const router = Router();
-const VALID_CHART_IDS = ["ae", "fj", "ko", "pt", "uy"];
+const VALID_CHART_IDS = [
+  "ae", "fj", "ko", "pt", "uy",
+  "dt01", "dt02", "dt03", "dt04", "dt05",
+  "dt06", "dt07", "dt08", "dt09", "dt10",
+  "dt11", "dt12", "dt13", "dt14", "dt15",
+];
 const ADMIN_PASSWORD = "gingko2025";
 
 function checkAuth(req: any, res: any): boolean {
