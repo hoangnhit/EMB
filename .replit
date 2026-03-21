@@ -10,14 +10,9 @@ id = "artifacts/api-server"
 id = "artifacts/mockup-sandbox"
 
 [deployment]
-router = "application"
-deploymentTarget = "static"
+deploymentTarget = "autoscale"
 build = ["sh", "-c", "pnpm --filter @workspace/thread-color run build && pnpm --filter @workspace/api-server run build"]
-publicDir = "artifacts/thread-color/dist"
-
-[deployment.postBuild]
-args = ["pnpm", "store", "prune"]
-env = { "CI" = "true" }
+run = ["sh", "-c", "NODE_ENV=production node artifacts/api-server/dist/index.cjs"]
 
 [workflows]
 runButton = "Project"
