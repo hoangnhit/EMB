@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useLocation } from "wouter";
 import { useDesign } from "@/contexts/DesignContext";
+import ColorPicker from "@/components/ColorPicker";
 
 /* ─── TYPES ─────────────────────────────────────────────────────── */
 type StitchType = "STITCH" | "JUMP" | "TRIM" | "COLOR_CHANGE" | "END";
@@ -600,6 +601,7 @@ export default function Viewer() {
   const [animMaxIdx, setAnimMaxIdx] = useState(Infinity);
   const [isPlaying, setIsPlaying] = useState(false);
   const [activeStep, setActiveStep] = useState<number>(-1);
+  const [pickerIdx, setPickerIdx] = useState<number | null>(null);
 
   // Compute the color-change sequence (mirrors renderDesign segment logic)
   const stitchSequence = useMemo(() => {
@@ -625,7 +627,6 @@ export default function Viewer() {
   const dragStartRef = useRef<{x:number;y:number}|null>(null);
   const animFrameRef = useRef<number>(0);
   const animIdxRef = useRef(0);
-  const colorInputRefs = useRef<(HTMLInputElement|null)[]>([]);
 
   const triggerRender = useCallback(() => {
     if (!design||!canvasRef.current) return;
@@ -934,12 +935,8 @@ export default function Viewer() {
                     {editedColors.slice(0,design.colorCount).map((c,i)=>(
                       <div key={i} style={{display:"flex",alignItems:"center",gap:6}}>
                         <span style={{fontSize:9,color:"#4a5580",width:12,textAlign:"right",flexShrink:0,fontWeight:600}}>{i+1}</span>
-                        <label style={{position:"relative",cursor:"pointer",flexShrink:0}}>
-                          <div style={{width:22,height:22,borderRadius:5,background:c,border:"1.5px solid rgba(255,255,255,0.18)",cursor:"pointer",boxShadow:"0 1px 3px rgba(0,0,0,0.4)"}}/>
-                          <input type="color" value={c} onChange={e=>updateColor(i,e.target.value)}
-                            ref={el=>{colorInputRefs.current[i]=el;}}
-                            style={{position:"absolute",inset:0,opacity:0,width:"100%",height:"100%",cursor:"pointer"}}/>
-                        </label>
+                        <div style={{width:22,height:22,borderRadius:5,background:c,border:"1.5px solid rgba(255,255,255,0.18)",cursor:"pointer",boxShadow:"0 1px 3px rgba(0,0,0,0.4)",flexShrink:0}}
+                          onClick={()=>setPickerIdx(i)}/>
                         <input type="text" defaultValue={c.toUpperCase()} key={c} spellCheck={false}
                           onBlur={e=>{
                             let v=e.target.value.trim();
@@ -953,6 +950,13 @@ export default function Viewer() {
                       </div>
                     ))}
                   </div>
+                  {pickerIdx !== null && pickerIdx < editedColors.length && (
+                    <ColorPicker
+                      color={editedColors[pickerIdx]}
+                      onChange={hex => updateColor(pickerIdx, hex)}
+                      onClose={() => setPickerIdx(null)}
+                    />
+                  )}
                 </div>
 
                 {/* ── Stitch Order panel ── */}
