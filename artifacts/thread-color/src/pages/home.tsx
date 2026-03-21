@@ -9,11 +9,11 @@ const API = "/api";
 type ChartId = "ae" | "fj" | "ko" | "pt" | "uy";
 
 const CHART_CONFIG: Record<ChartId, { imageW: number; imageH: number; topY: number; rowH: number }> = {
-  ae: { imageW: 2780, imageH: 2939, topY: 165, rowH: 130 },
-  fj: { imageW: 2694, imageH: 3006, topY: 200, rowH: 140 },
-  ko: { imageW: 2749, imageH: 3000, topY: 200, rowH: 140 },
+  ae: { imageW: 2539, imageH: 3307, topY: 200, rowH: 142 },
+  fj: { imageW: 2539, imageH: 3307, topY: 200, rowH: 142 },
+  ko: { imageW: 2539, imageH: 3307, topY: 200, rowH: 142 },
   pt: { imageW: 2747, imageH: 2954, topY: 165, rowH: 130 },
-  uy: { imageW: 2712, imageH: 3037, topY: 155, rowH: 125 },
+  uy: { imageW: 2539, imageH: 3307, topY: 200, rowH: 142 },
 };
 
 function rowYPct(chartId: ChartId, i: number) {
@@ -113,23 +113,70 @@ const SLOT_STYLES = [
 const SCAN_STYLE  = { border: "#f59e0b", anim: "pa" };
 const FOCUSED_SCAN_STYLE = { border: "#059669", anim: "pc" };
 
-function loadSavedOffsets(chartId: string): Record<string, { dx: number; dy: number }> {
+type OffsetsMap = Record<string, { dx: number; dy: number }>;
+let _serverOffsetsCache: Record<string, OffsetsMap> | null = null;
+let _serverOffsetsFetching = false;
+const _serverOffsetsListeners: Array<() => void> = [];
+
+async function fetchAllOffsets(): Promise<Record<string, OffsetsMap>> {
+  if (_serverOffsetsCache) return _serverOffsetsCache;
+  if (_serverOffsetsFetching) {
+    return new Promise(resolve => {
+      _serverOffsetsListeners.push(() => resolve(_serverOffsetsCache ?? {}));
+    });
+  }
+  _serverOffsetsFetching = true;
   try {
-    const raw = localStorage.getItem(`chart-offsets-${chartId}`);
-    return raw ? JSON.parse(raw) : {};
-  } catch { return {}; }
+    const res = await fetch(`${API}/chart-offsets`);
+    if (res.ok) _serverOffsetsCache = await res.json();
+    else _serverOffsetsCache = {};
+  } catch { _serverOffsetsCache = {}; }
+  _serverOffsetsFetching = false;
+  _serverOffsetsListeners.forEach(fn => fn());
+  _serverOffsetsListeners.length = 0;
+  return _serverOffsetsCache!;
+}
+
+const ADMIN_PW = "gingko2025";
+
+async function saveOffsetsToServer(chartId: string, offsets: OffsetsMap) {
+  try {
+    const res = await fetch(`${API}/chart-offsets/${chartId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Admin-Password": ADMIN_PW },
+      body: JSON.stringify({ offsets }),
+    });
+    if (res.ok && _serverOffsetsCache) _serverOffsetsCache[chartId] = offsets;
+  } catch {}
+}
+
+async function deleteOffsetsFromServer(chartId: string) {
+  try {
+    const res = await fetch(`${API}/chart-offsets/${chartId}`, {
+      method: "DELETE",
+      headers: { "X-Admin-Password": ADMIN_PW },
+    });
+    if (res.ok && _serverOffsetsCache) delete _serverOffsetsCache[chartId];
+  } catch {}
 }
 
 function ChartImage({ chart, pins, focusedCode, locked, resetSignal }: { chart: typeof CHARTS[0]; pins: { hit: Hit; slotStyle: typeof SLOT_STYLES[0] }[]; focusedCode?: string | null; locked: boolean; resetSignal: number }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [offsets, setOffsets] = useState<Record<string, { dx: number; dy: number }>>(() => loadSavedOffsets(chart.id));
+  const [offsets, setOffsets] = useState<OffsetsMap>({});
   const [dragKey, setDragKey] = useState<string | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    fetchAllOffsets().then(all => {
+      setOffsets(all[chart.id] ?? {});
+    });
+  }, [chart.id]);
 
   useEffect(() => {
     if (resetSignal > 0) {
       setOffsets({});
-      try { localStorage.removeItem(`chart-offsets-${chart.id}`); } catch {}
+      deleteOffsetsFromServer(chart.id);
     }
   }, [resetSignal, chart.id]);
 
@@ -146,8 +193,11 @@ function ChartImage({ chart, pins, focusedCode, locked, resetSignal }: { chart: 
     return () => ro.disconnect();
   }, []);
 
-  const saveOffsets = useCallback((newOffsets: Record<string, { dx: number; dy: number }>) => {
-    try { localStorage.setItem(`chart-offsets-${chart.id}`, JSON.stringify(newOffsets)); } catch {}
+  const saveOffsets = useCallback((newOffsets: OffsetsMap) => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      saveOffsetsToServer(chart.id, newOffsets);
+    }, 500);
   }, [chart.id]);
 
   const pinnedCodes = new Set(pins.map(p => p.hit.code));

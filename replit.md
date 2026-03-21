@@ -108,7 +108,20 @@ OCR AI Vision feature:
   - User can drag any label to reposition it after OCR detection
   - Debug mode shows column bounds, swatch boxes, and match lines
 
-API endpoints used: `GET /api/fabrics`, `POST/PUT/DELETE /api/fabrics/:id`, `GET /api/proxy-image?url=<encoded>`, `POST /api/ocr-image`
+Chart badge offsets:
+  - Positions of digital badge overlays on chart photos are stored server-side in `chart_offsets` table (PostgreSQL)
+  - Admin (unlocked via password `gingko2025`) can drag badges to calibrate positions; changes save to server with 500ms debounce
+  - All users load badge positions from server, ensuring consistent display across devices
+  - PUT/DELETE routes require `X-Admin-Password` header for authorization
+  - Chart images: high-res photos from GINGKO brand catalog (ABCDE, FGHIJ, KLMNO, UVWXY), PT chart uses original image
+
+Lock/unlock feature:
+  - `LockContext.tsx` with password `gingko2025`, stored in sessionStorage
+  - Lock icon button in top-right corner (below theme toggle)
+  - When locked: chart drag disabled, fabrics add/edit/delete hidden, chart lock/reset buttons hidden
+  - When unlocked: admin can drag badges, manage fabrics, and use chart editing tools
+
+API endpoints used: `GET /api/fabrics`, `POST/PUT/DELETE /api/fabrics/:id`, `GET /api/proxy-image?url=<encoded>`, `POST /api/ocr-image`, `GET /api/chart-offsets`, `PUT/DELETE /api/chart-offsets/:chartId`
 
 ### `scripts` (`@workspace/scripts`)
 
