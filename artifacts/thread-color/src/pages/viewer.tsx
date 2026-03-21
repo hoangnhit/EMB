@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useLocation } from "wouter";
+import { useDesign } from "@/contexts/DesignContext";
 
 /* ─── TYPES ─────────────────────────────────────────────────────── */
 type StitchType = "STITCH" | "JUMP" | "TRIM" | "COLOR_CHANGE" | "END";
@@ -590,15 +591,10 @@ function FileIcon({ext,color}:{ext:string;color:string}) {
 /* ─── MAIN COMPONENT ─────────────────────────────────────────────── */
 export default function Viewer() {
   const [, navigate] = useLocation();
-  const [design, setDesign] = useState<ParsedDesign|null>(null);
-  const [editedColors, setEditedColors] = useState<string[]>([]);
-  const [fileName, setFileName] = useState("");
+  const { design, setDesign, editedColors, setEditedColors, fileName, setFileName, fabric, setFabric, customBg, setCustomBg, useCustomBg, setUseCustomBg } = useDesign();
   const [error, setError] = useState<string|null>(null);
   const [loading, setLoading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [fabric, setFabric] = useState<"cloth"|"leather"|"fleece">("cloth");
-  const [customBg, setCustomBg] = useState("#2a1a2a");
-  const [useCustomBg, setUseCustomBg] = useState(false);
   const [spm, setSpm] = useState(650);
   const [showSpmMenu, setShowSpmMenu] = useState(false);
   const [animMaxIdx, setAnimMaxIdx] = useState(Infinity);
@@ -641,18 +637,24 @@ export default function Viewer() {
 
   useEffect(() => { triggerRender(); }, [triggerRender]);
 
+  const hasRestoredRef = useRef(false);
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const resize = () => {
       canvas.width = canvas.clientWidth * devicePixelRatio;
       canvas.height = canvas.clientHeight * devicePixelRatio;
+      if (design && !hasRestoredRef.current) {
+        scaleRef.current = computeAutoScale(design, canvas.width, canvas.height);
+        offsetRef.current = { x: 0, y: 0 };
+        hasRestoredRef.current = true;
+      }
       triggerRender();
     };
     resize();
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
-  }, [triggerRender]);
+  }, [triggerRender, design]);
 
   // Animation loop
   useEffect(() => {
@@ -675,6 +677,7 @@ export default function Viewer() {
     if (!supported.includes(ext)) { setError("Định dạng không hỗ trợ. Vui lòng chọn .pes, .dst, .pec, .jef hoặc .exp"); return; }
     setLoading(true); setError(null); setDesign(null);
     setFileName(file.name.toUpperCase());
+    hasRestoredRef.current = false;
     animIdxRef.current = 0; setAnimMaxIdx(Infinity); setIsPlaying(false);
     try {
       const buf = await file.arrayBuffer();

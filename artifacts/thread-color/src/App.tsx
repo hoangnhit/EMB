@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider, useTheme } from "@/contexts/ThemeContext";
 import { LockProvider, useLock } from "@/contexts/LockContext";
+import { DesignProvider } from "@/contexts/DesignContext";
 import Home from "@/pages/home";
 import Fabrics from "@/pages/fabrics";
 import Viewer from "@/pages/viewer";
@@ -244,11 +245,13 @@ function App() {
       <TooltipProvider>
         <ThemeProvider>
           <LockProvider>
-            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-              <Router />
-            </WouterRouter>
-            <ThemeToggle />
-            <Toaster />
+            <DesignProvider>
+              <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+                <Router />
+              </WouterRouter>
+              <ThemeToggle />
+              <Toaster />
+            </DesignProvider>
           </LockProvider>
         </ThemeProvider>
       </TooltipProvider>
