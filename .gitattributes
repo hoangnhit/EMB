@@ -3,3 +3,5 @@ attached_assets/DSC00624_1774093988708.png filter=lfs diff=lfs merge=lfs -text
 attached_assets/DSC00625_1774093169880.png filter=lfs diff=lfs merge=lfs -text
 attached_assets/DSC00625_1774093974964.png filter=lfs diff=lfs merge=lfs -text
 attached_assets/DSC00625_1774095395773.png filter=lfs diff=lfs merge=lfs -text
+artifacts/thread-color/public/charts/danhtuong/dt_14.png filter=lfs diff=lfs merge=lfs -text
+attached_assets/DSC00625_(1)_1774095721157.png filter=lfs diff=lfs merge=lfs -text
