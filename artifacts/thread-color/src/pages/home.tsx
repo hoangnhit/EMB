@@ -626,7 +626,7 @@ export default function Home() {
         <div style={{ position: "absolute", inset: 0, background: "rgba(4,20,12,0.62)", zIndex: 0 }} />
         <div style={{ position: "absolute", top: -40, right: -40, width: 180, height: 180, borderRadius: "50%", background: "rgba(255,255,255,0.04)", zIndex: 0 }} />
         <div style={{ position: "absolute", bottom: -20, left: 20, width: 100, height: 100, borderRadius: "50%", background: "rgba(255,255,255,0.05)", zIndex: 0 }} />
-        <div style={{ maxWidth: 640, margin: "0 auto", position: "relative", zIndex: 1, textAlign: "center" }}>
+        <div style={{ maxWidth: 960, margin: "0 auto", position: "relative", zIndex: 1, textAlign: "center" }}>
           <div style={{ display: "inline-flex", alignItems: "center", gap: 7, background: "rgba(255,255,255,0.12)", borderRadius: 20, padding: "4px 14px", marginBottom: 14, fontSize: 11, color: "rgba(255,255,255,0.85)", letterSpacing: "0.1em", fontWeight: 700 }}>
             <img src={`${import.meta.env.BASE_URL}thienduc-logo.png`} alt="logo" style={{ width: 18, height: 18, objectFit: "contain", borderRadius: 3 }} />
             THIÊN ĐỨC HATS
@@ -644,11 +644,11 @@ export default function Home() {
         paddingTop: scrolled ? 8 : 0,
         transition: "background 0.2s, padding 0.2s",
       }}>
-      <div style={{ maxWidth: 640, margin: scrolled ? "0 auto" : "-28px auto 0", padding: "0 16px", position: "relative", zIndex: 10, transition: "margin 0.2s" }}>
+      <div style={{ maxWidth: 960, margin: scrolled ? "0 auto" : "-28px auto 0", padding: "0 16px", position: "relative", zIndex: 10, transition: "margin 0.2s" }}>
         <div style={{
           background: t.card,
           borderRadius: scrolled ? "0 0 20px 20px" : 20,
-          padding: 20,
+          padding: "16px 20px",
           boxShadow: scrolled
             ? "0 4px 20px rgba(0,0,0,0.15)"
             : "0 8px 40px rgba(0,0,0,0.13), 0 2px 8px rgba(0,0,0,0.06)",
@@ -659,7 +659,7 @@ export default function Home() {
           {!collapsed && (
             <div style={{ marginBottom: 0 }}>
               {/* Tier 1 — three main tabs */}
-              <div style={{ display: "flex", borderBottom: `1px solid ${t.border}`, marginBottom: 14, alignItems: "center" }}>
+              <div style={{ display: "flex", borderBottom: `1px solid ${t.border}`, marginBottom: 12, alignItems: "center" }}>
                 <button onClick={() => navigate("/fabrics")} style={mainTab(false, "#d97706")}>
                   🎨 Danh mục vải
                 </button>
@@ -671,19 +671,20 @@ export default function Home() {
                 </button>
               </div>
 
-              {/* Tier 2 — brand segmented control */}
-              <div style={{ display: "flex", background: t.seg, borderRadius: 9, padding: 3, gap: 2, marginBottom: 8 }}>
-                <button style={segBtn(brand === "all", "#374151")} onClick={() => setBrand("all")}>Tất cả</button>
-                <button style={segBtn(brand === "gingko", "#059669")} onClick={() => setBrand("gingko")}>🧵 Chỉ GINGKO</button>
-                <button style={segBtn(brand === "dantuong", "#3b82f6")} onClick={() => setBrand("dantuong")}>🪡 Chỉ danh tường</button>
+              {/* 2-column layout: Left = filters, Right = mode */}
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <div style={{ flex: "1 1 280px", minWidth: 0, display: "flex", background: t.seg, borderRadius: 9, padding: 3, gap: 2 }}>
+                  <button style={segBtn(brand === "all", "#374151")} onClick={() => setBrand("all")}>Tất cả</button>
+                  <button style={segBtn(brand === "gingko", "#059669")} onClick={() => setBrand("gingko")}>🧵 GINGKO</button>
+                  <button style={segBtn(brand === "dantuong", "#3b82f6")} onClick={() => setBrand("dantuong")}>🪡 Danh tường</button>
+                </div>
+                <div style={{ flex: "1 1 280px", minWidth: 0, display: "flex", background: t.seg, borderRadius: 9, padding: 3, gap: 2 }}>
+                  <button style={segBtn(mode === "single", "#059669")} onClick={() => switchMode("single")}>🔍 Tìm mã</button>
+                  <button style={segBtn(mode === "compare", "#0ea5e9")} onClick={() => switchMode("compare")}>↔️ So sánh</button>
+                  <button style={segBtn(mode === "scan", "#7c3aed")} onClick={() => switchMode("scan")}>📋 Quét DS</button>
+                </div>
               </div>
-
-              {/* Tier 3 — mode segmented control */}
-              <div style={{ display: "flex", background: t.seg, borderRadius: 9, padding: 3, gap: 2, marginBottom: 18 }}>
-                <button style={segBtn(mode === "single", "#059669")} onClick={() => switchMode("single")}>🔍 Tìm mã</button>
-                <button style={segBtn(mode === "compare", "#0ea5e9")} onClick={() => switchMode("compare")}>↔️ So sánh 2 mã</button>
-                <button style={segBtn(mode === "scan", "#7c3aed")} onClick={() => switchMode("scan")}>📋 Quét danh sách</button>
-              </div>
+              <div style={{ height: 12 }} />
             </div>
           )}
 
@@ -1036,7 +1037,7 @@ export default function Home() {
       )}
 
       {/* ── CHARTS ── */}
-      {brand !== "dantuong" && <main style={{ maxWidth: 640, margin: "0 auto", padding: "24px 16px 40px" }}>
+      {brand !== "dantuong" && <main style={{ maxWidth: 960, margin: "0 auto", padding: "24px 16px 40px" }}>
         {CHARTS.map((chart) => {
           const chartPins = pins.filter(p => p.hit.chartId === chart.id);
           const isActive = chartPins.length > 0;
