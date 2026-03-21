@@ -138,7 +138,7 @@ async function fetchAllOffsets(): Promise<Record<string, OffsetsMap>> {
   return _serverOffsetsCache!;
 }
 
-const ADMIN_PW = "gingko2025";
+const ADMIN_PW = "2025";
 
 async function saveOffsetsToServer(chartId: string, offsets: OffsetsMap) {
   try {

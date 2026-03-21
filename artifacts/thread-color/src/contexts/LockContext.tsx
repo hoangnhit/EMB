@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, ReactNode } from "react";
 
-const PASSWORD = "gingko2025";
+const PASSWORD = "2025";
 const STORAGE_KEY = "gingko-unlocked";
 
 interface LockCtx {

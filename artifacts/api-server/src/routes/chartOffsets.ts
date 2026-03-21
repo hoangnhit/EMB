@@ -9,7 +9,7 @@ const VALID_CHART_IDS = [
   "dt06", "dt07", "dt08", "dt09", "dt10",
   "dt11", "dt12", "dt13", "dt14", "dt15",
 ];
-const ADMIN_PASSWORD = "gingko2025";
+const ADMIN_PASSWORD = "2025";
 
 function checkAuth(req: any, res: any): boolean {
   const pw = req.headers["x-admin-password"] || req.body?.password;
