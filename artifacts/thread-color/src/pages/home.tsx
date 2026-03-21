@@ -359,18 +359,43 @@ const ChartImage = forwardRef<ChartImageHandle, { chart: typeof CHARTS[0]; pins:
   );
 });
 
-/* ─── DANH TƯỜNG SECTION ────────────────────────────────────────── */
-const DT_GROUPS = Array.from({ length: 15 }, (_, i) => {
+/* ─── DANH TƯỜNG DATA ───────────────────────────────────────────── */
+type DtGroupId = "dt01"|"dt02"|"dt03"|"dt04"|"dt05"|"dt06"|"dt07"|"dt08"|"dt09"|"dt10"|"dt11"|"dt12"|"dt13"|"dt14"|"dt15";
+const DT_GROUPS: { id: DtGroupId; label: string; cols: number[]; img: string }[] = Array.from({ length: 15 }, (_, i) => {
   const start = i * 5 + 1;
   const end = start + 4;
   const imgNum = String(i + 1).padStart(2, "0");
   return {
+    id: `dt${imgNum}` as DtGroupId,
     label: `Cột ${start} – ${end}`,
     cols: Array.from({ length: 5 }, (_, j) => start + j),
     img: `${import.meta.env.BASE_URL}charts/danhtuong/dt_${imgNum}.png`,
-    horizontal: i >= 12,
   };
 });
+
+type DtHit = { groupId: DtGroupId; gi: number; colNum: number; colIdx: number; row: number; code: string };
+const DT_ALL_CODES: DtHit[] = DT_GROUPS.flatMap((grp, gi) =>
+  grp.cols.flatMap((colNum, colIdx) =>
+    (danhtuongColumns[colNum] || []).map((code, row) => ({ groupId: grp.id, gi, colNum, colIdx, row, code }))
+  )
+);
+
+function findDtCode(query: string): DtHit | null {
+  const q = query.trim().toUpperCase();
+  if (!q) return null;
+  return DT_ALL_CODES.find(h => h.code.toUpperCase() === q) ?? null;
+}
+
+function extractDtCodes(text: string): string[] {
+  const tokens = text.match(/[A-Z]{1,3}\d{1,5}[A-Z0-9]*/gi) ?? [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const tok of tokens) {
+    const upper = tok.trim().toUpperCase();
+    if (upper.length >= 2 && !seen.has(upper)) { seen.add(upper); result.push(upper); }
+  }
+  return result;
+}
 
 const DT_VERT_X = [0.055, 0.250, 0.450, 0.650, 0.850];
 const DT_VERT_TOP = 0.038;
@@ -388,57 +413,26 @@ function dtBadgePos(gi: number, colIdx: number, rowIdx: number, rowCount: number
   return { xPct: DT_HORIZ_LEFT + rowIdx * span, yPct: DT_HORIZ_Y[colIdx] };
 }
 
-function DanhTuongSection({ t, q1 }: { t: ReturnType<typeof mkTheme>; q1: string }) {
-  const query = q1.trim().toUpperCase();
-  const matchCols = query
-    ? Object.entries(danhtuongColumns).filter(([, codes]) =>
-        codes.some(c => c.toUpperCase().includes(query))
-      ).map(([k]) => Number(k))
-    : [];
-
-  return (
-    <div style={{ padding: "12px 0 0" }}>
-      <div style={{ textAlign: "center", marginBottom: 12 }}>
-        <span style={{ fontSize: 12, color: t.muted }}>
-          Tổng {DANTUONG_TOTAL} mã · 75 cột
-        </span>
-      </div>
-
-      {query && (
-        <div style={{ marginBottom: 12, padding: "8px 12px", background: t.seg, borderRadius: 8, fontSize: 12, color: t.text2 }}>
-          {matchCols.length > 0
-            ? <>Tìm thấy <b style={{ color: t.text }}>{matchCols.length}</b> cột chứa "<b style={{ color: "#059669" }}>{query}</b>"</>
-            : <>Không tìm thấy "<b>{query}</b>" trong bảng Danh tường</>}
-        </div>
-      )}
-
-      {DT_GROUPS.map((grp, gi) => {
-        const hasMatch = !query || grp.cols.some(c => matchCols.includes(c));
-        if (query && !hasMatch) return null;
-        return (
-          <div key={grp.label} style={{ marginBottom: 28 }}>
-            <div style={{
-              display: "flex", alignItems: "center", gap: 8, marginBottom: 8,
-              borderLeft: `3px solid #3b82f6`, paddingLeft: 10,
-            }}>
-              <span style={{ fontSize: 13, fontWeight: 700, color: t.text, letterSpacing: 1, textTransform: "uppercase" }}>
-                {grp.label}
-              </span>
-            </div>
-            <DtChartOverlay grp={grp} gi={gi} query={query} matchCols={matchCols} t={t} />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function DtChartOverlay({ grp, gi, query, matchCols, t }: {
-  grp: typeof DT_GROUPS[number]; gi: number; query: string; matchCols: number[];
-  t: ReturnType<typeof mkTheme>;
-}) {
+/* ─── DT CHART IMAGE (full feature parity with Gingko ChartImage) ─ */
+const DtChartImage = forwardRef<{ id: string }, {
+  grp: typeof DT_GROUPS[number]; gi: number;
+  pins: { hit: DtHit; slotStyle: typeof SLOT_STYLES[0] }[];
+  focusedCode?: string | null;
+  locked: boolean; resetSignal: number;
+}>(function DtChartImage({ grp, gi, pins, focusedCode, locked, resetSignal }, _ref) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [offsets, setOffsets] = useState<OffsetsMap>({});
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    fetchAllOffsets().then(all => { setOffsets(all[grp.id] ?? {}); });
+  }, [grp.id]);
+
+  useEffect(() => {
+    if (resetSignal > 0) { setOffsets({}); deleteOffsetsFromServer(grp.id); }
+  }, [resetSignal, grp.id]);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -453,64 +447,114 @@ function DtChartOverlay({ grp, gi, query, matchCols, t }: {
     return () => ro.disconnect();
   }, []);
 
+  const saveOff = useCallback((newOff: OffsetsMap) => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => { saveOffsetsToServer(grp.id, newOff); }, 500);
+  }, [grp.id]);
+
+  const handlePointerMove = useCallback((clientX: number, clientY: number) => {
+    if (locked || !dragKey || !wrapRef.current) return;
+    const rect = wrapRef.current.getBoundingClientRect();
+    const xPct = (clientX - rect.left) / rect.width;
+    const yPct = (clientY - rect.top) / rect.height;
+    const parts = dragKey.split("-");
+    const colNum = parseInt(parts[1]);
+    const rowIdx = parseInt(parts[2]);
+    const colIdx = grp.cols.indexOf(colNum);
+    if (colIdx < 0) return;
+    const codes = danhtuongColumns[colNum] || [];
+    const orig = dtBadgePos(gi, colIdx, rowIdx, codes.length);
+    setOffsets(prev => {
+      const next = { ...prev, [dragKey]: { dx: xPct - orig.xPct, dy: yPct - orig.yPct } };
+      saveOff(next);
+      return next;
+    });
+  }, [locked, dragKey, grp, gi, saveOff]);
+
+  const pinnedCodes = new Set(pins.map(p => p.hit.code));
+  const isFocused = (code: string) => focusedCode != null && code === focusedCode;
+  const getPinStyle = (code: string) => pins.find(p => p.hit.code === code)?.slotStyle;
+
   return (
-    <div style={{ overflow: "hidden", borderRadius: 12, border: `1px solid ${t.border}` }}>
-      <div ref={wrapRef} style={{ position: "relative", userSelect: "none" }}>
-        <img
-          src={grp.img}
-          alt={grp.label}
-          loading="lazy"
-          style={{ display: "block", width: "100%", pointerEvents: "none" }}
-          draggable={false}
-          onLoad={() => {
-            const img = wrapRef.current?.querySelector("img");
-            if (img) setSize({ w: img.offsetWidth, h: img.offsetHeight });
-          }}
-        />
-        {size.w > 0 && grp.cols.map((colNum, colIdx) => {
-          const codes = danhtuongColumns[colNum] || [];
-          return codes.map((code, rowIdx) => {
-            const { xPct, yPct } = dtBadgePos(gi, colIdx, rowIdx, codes.length);
-            const hit = query && code.toUpperCase().includes(query);
-            const isVertical = gi < 12;
-            const badgeH = isVertical
-              ? Math.max(12, ((DT_VERT_BOT - DT_VERT_TOP) / codes.length) * size.h * 0.55)
-              : Math.max(12, 14);
-            const fontSize = Math.max(6, Math.min(11, badgeH * 0.65));
-            return (
-              <div
-                key={`${colNum}-${rowIdx}`}
-                style={{
-                  position: "absolute",
-                  left: xPct * size.w,
-                  top: yPct * size.h,
-                  transform: "translate(-50%, -50%)",
-                  padding: `${fontSize * 0.15}px ${fontSize * 0.45}px`,
-                  borderRadius: 3,
-                  fontSize,
-                  fontWeight: hit ? 800 : 700,
-                  fontFamily: "monospace",
-                  whiteSpace: "nowrap",
-                  lineHeight: 1,
-                  pointerEvents: "none",
-                  zIndex: hit ? 10 : 1,
-                  background: hit ? "rgba(5,150,105,0.92)" : "rgba(255,255,255,0.93)",
-                  color: hit ? "#fff" : "#111",
-                  boxShadow: hit
-                    ? "0 0 0 1.5px #059669, 0 2px 8px rgba(5,150,105,0.5)"
-                    : "0 1px 3px rgba(0,0,0,0.25)",
-                  animation: hit && query.length >= 3 ? "pulse-green 1.4s ease-in-out infinite" : "none",
-                }}
-              >
-                {code}
-              </div>
-            );
-          });
-        })}
-      </div>
+    <div
+      ref={wrapRef}
+      style={{ position: "relative", cursor: !locked && dragKey ? "grabbing" : "default", userSelect: "none" }}
+      onMouseMove={e => handlePointerMove(e.clientX, e.clientY)}
+      onMouseUp={() => setDragKey(null)}
+      onMouseLeave={() => setDragKey(null)}
+      onTouchMove={e => { if (!locked && dragKey) { e.preventDefault(); handlePointerMove(e.touches[0].clientX, e.touches[0].clientY); } }}
+      onTouchEnd={() => setDragKey(null)}
+    >
+      <img
+        src={grp.img} alt={grp.label} loading="lazy"
+        style={{ display: "block", width: "100%", userSelect: "none", pointerEvents: "none" }}
+        draggable={false}
+        onLoad={() => { const img = wrapRef.current?.querySelector("img"); if (img) setSize({ w: img.offsetWidth, h: img.offsetHeight }); }}
+      />
+      {size.w > 0 && grp.cols.map((colNum, colIdx) => {
+        const codes = danhtuongColumns[colNum] || [];
+        return codes.map((code, rowIdx) => {
+          const key = `badge-${colNum}-${rowIdx}`;
+          const off = offsets[key] ?? { dx: 0, dy: 0 };
+          const orig = dtBadgePos(gi, colIdx, rowIdx, codes.length);
+          const cx = (orig.xPct + off.dx) * size.w;
+          const cy = (orig.yPct + off.dy) * size.h;
+          const pinStyle = getPinStyle(code);
+          const focused = isFocused(code);
+          const highlighted = pinnedCodes.has(code);
+          const s = focused ? FOCUSED_SCAN_STYLE : (pinStyle ?? null);
+          const isDragging = !locked && dragKey === key;
+          const isVertical = gi < 12;
+          const badgeH = isVertical
+            ? Math.max(12, ((DT_VERT_BOT - DT_VERT_TOP) / codes.length) * size.h * 0.55)
+            : Math.max(12, 14);
+          const fontSize = Math.max(6, Math.min(11, badgeH * 0.65));
+          return (
+            <div
+              key={key}
+              onMouseDown={e => { if (!locked) { e.preventDefault(); setDragKey(key); } }}
+              onTouchStart={e => { if (!locked) { e.preventDefault(); setDragKey(key); } }}
+              style={{
+                position: "absolute",
+                left: cx, top: cy,
+                transform: "translate(-50%, -50%)",
+                padding: `${fontSize * 0.15}px ${fontSize * 0.45}px`,
+                borderRadius: 3,
+                fontSize,
+                fontWeight: highlighted || focused ? 800 : 700,
+                fontFamily: "monospace",
+                whiteSpace: "nowrap",
+                lineHeight: 1,
+                cursor: locked ? "default" : (isDragging ? "grabbing" : "grab"),
+                pointerEvents: locked ? "none" : "auto",
+                zIndex: isDragging ? 100 : (highlighted || focused) ? 10 : 1,
+                background: isDragging
+                  ? "rgba(124,58,237,0.95)"
+                  : focused
+                    ? "rgba(5,150,105,0.92)"
+                    : highlighted
+                      ? (s?.border === "#0ea5e9" ? "rgba(14,165,233,0.92)" : "rgba(245,158,11,0.95)")
+                      : "rgba(255,255,255,0.93)",
+                color: isDragging ? "#fff" : (highlighted || focused) ? "#fff" : "#111",
+                boxShadow: isDragging
+                  ? "0 0 0 2px #7c3aed, 0 2px 8px rgba(124,58,237,0.4)"
+                  : !locked
+                    ? "0 0 0 1px #a78bfa, 0 1px 3px rgba(0,0,0,0.25)"
+                    : (highlighted || focused)
+                      ? `0 0 0 1.5px ${s?.border ?? "#f59e0b"}, 0 2px 10px ${s?.border ?? "#f59e0b"}99`
+                      : "0 1px 3px rgba(0,0,0,0.25)",
+                animation: isDragging ? "none" : s ? `${s.anim} 1.4s ease-in-out infinite` : "none",
+                transition: isDragging ? "none" : "box-shadow 0.15s",
+              }}
+            >
+              {code}
+            </div>
+          );
+        });
+      })}
     </div>
   );
-}
+});
 
 /* ─── MAIN ──────────────────────────────────────────────────────── */
 export default function Home() {
@@ -526,9 +570,14 @@ export default function Home() {
   const [foc1, setFoc1] = useState(false);
   const [foc2, setFoc2] = useState(false);
   const [focusedScan, setFocusedScan] = useState<Hit | null>(null);
+  const [focusedDtScan, setFocusedDtScan] = useState<DtHit | null>(null);
   const [chartLocks, setChartLocks] = useState<Record<string, boolean>>({});
   const [chartResets, setChartResets] = useState<Record<string, number>>({});
+  const dtChartRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [dtChartLocks, setDtChartLocks] = useState<Record<string, boolean>>({});
+  const [dtChartResets, setDtChartResets] = useState<Record<string, number>>({});
   const isChartLocked = (id: string) => chartLocks[id] !== false;
+  const isDtChartLocked = (id: string) => dtChartLocks[id] !== false;
   const [scrolled, setScrolled] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const chartRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -691,16 +740,16 @@ export default function Home() {
     return () => el.removeEventListener("scroll", handler);
   }, []);
 
-  // hits
+  // Gingko hits
   const hit1 = findCode(q1);
   const hit2 = mode === "compare" ? findCode(q2) : null;
 
-  // scan results
+  // Gingko scan results
   const scanCodes = mode === "scan" ? extractCodes(scanText) : [];
   const scanFound = scanCodes.map(c => findCode(c)).filter(Boolean) as Hit[];
   const scanMissed = scanCodes.filter(c => !findCode(c));
 
-  // build pins array
+  // Gingko pins
   const pins: { hit: Hit; slotStyle: typeof SLOT_STYLES[0] }[] = [];
   if (mode === "single" || mode === "compare") {
     if (hit1) pins.push({ hit: hit1, slotStyle: SLOT_STYLES[0] });
@@ -709,15 +758,44 @@ export default function Home() {
     scanFound.forEach(h => pins.push({ hit: h, slotStyle: SCAN_STYLE }));
   }
 
+  // Danh tường hits
+  const dtHit1 = brand === "dantuong" ? findDtCode(q1) : null;
+  const dtHit2 = brand === "dantuong" && mode === "compare" ? findDtCode(q2) : null;
+
+  // Danh tường scan results
+  const dtScanCodes = brand === "dantuong" && mode === "scan" ? extractDtCodes(scanText) : [];
+  const dtScanFound = dtScanCodes.map(c => findDtCode(c)).filter(Boolean) as DtHit[];
+  const dtScanMissed = dtScanCodes.filter(c => !findDtCode(c));
+
+  // Danh tường pins
+  const dtPins: { hit: DtHit; slotStyle: typeof SLOT_STYLES[0] }[] = [];
+  if (brand === "dantuong") {
+    if (mode === "single" || mode === "compare") {
+      if (dtHit1) dtPins.push({ hit: dtHit1, slotStyle: SLOT_STYLES[0] });
+      if (dtHit2) dtPins.push({ hit: dtHit2, slotStyle: SLOT_STYLES[1] });
+    } else if (mode === "scan") {
+      dtScanFound.forEach(h => dtPins.push({ hit: h, slotStyle: SCAN_STYLE }));
+    }
+  }
+
   // scroll to chart when single/compare hit changes
   const firstHit = (mode !== "scan") ? (pins[0]?.hit ?? null) : null;
+  const firstDtHit = (brand === "dantuong" && mode !== "scan") ? (dtPins[0]?.hit ?? null) : null;
   useEffect(() => {
-    if (firstHit) {
+    if (firstHit && brand !== "dantuong") {
       setTimeout(() => {
         chartRefs.current[firstHit.chartId]?.scrollIntoView({ behavior: "smooth", block: "center" });
       }, 200);
     }
-  }, [firstHit?.chartId, firstHit?.col, firstHit?.row]);
+  }, [firstHit?.chartId, firstHit?.col, firstHit?.row, brand]);
+
+  useEffect(() => {
+    if (firstDtHit) {
+      setTimeout(() => {
+        dtChartRefs.current[firstDtHit.groupId]?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 200);
+    }
+  }, [firstDtHit?.groupId, firstDtHit?.colNum, firstDtHit?.row]);
 
   // scroll to chart when scan chip is clicked
   useEffect(() => {
@@ -728,13 +806,25 @@ export default function Home() {
     }
   }, [focusedScan]);
 
+  useEffect(() => {
+    if (focusedDtScan) {
+      setTimeout(() => {
+        dtChartRefs.current[focusedDtScan.groupId]?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 100);
+    }
+  }, [focusedDtScan]);
+
   const scrollToCode = useCallback((h: Hit) => {
     setFocusedScan(h);
   }, []);
 
+  const scrollToDtCode = useCallback((h: DtHit) => {
+    setFocusedDtScan(h);
+  }, []);
+
   const switchMode = useCallback((m: Mode) => {
     setMode(m);
-    setQ1(""); setQ2(""); setScanText(""); setFocusedScan(null);
+    setQ1(""); setQ2(""); setScanText(""); setFocusedScan(null); setFocusedDtScan(null);
     setOcrImg(null); setOcrAnnotatedImg(null); setOcrDebugImg(null); setOcrShowDebug(false); setOcrStatus("idle"); setOcrProgress(0); setOcrFoundCount(0);
   }, []);
 
@@ -1154,24 +1244,144 @@ export default function Home() {
 
           </>)}
 
-          {/* ── DANH TƯỜNG DATA ── */}
-          {brand === "dantuong" && (
+          {/* ── DANH TƯỜNG MODE CONTENT ── */}
+          {brand === "dantuong" && (<>
+
+          {mode === "single" && (
             <>
-              <div style={{ ...inputBox(foc1), marginBottom: 8 }}>
+              <div style={inputBox(foc1, "#3b82f6")}>
                 <span style={{ fontSize: 16 }}>🪡</span>
                 <input
-                  autoFocus
-                  type="search" value={q1}
+                  autoFocus type="search" value={q1}
                   onChange={e => setQ1(e.target.value)}
                   onFocus={() => setFoc1(true)} onBlur={() => setFoc1(false)}
                   placeholder="Nhập mã chỉ: D538, DT540, ST101..."
                   style={{ flex: 1, border: "none", outline: "none", fontSize: 16, color: t.text, background: "transparent", fontFamily: "monospace", fontWeight: 600 }}
                 />
                 {q1 && <button onClick={() => setQ1("")} style={{ border: "none", background: t.seg, color: t.text2, borderRadius: "50%", width: 22, height: 22, cursor: "pointer", fontSize: 12, padding: 0 }}>✕</button>}
+                {scrolled && (
+                  <button onClick={() => setCollapsed(c => !c)} title={collapsed ? "Mở rộng" : "Thu gọn"} style={{ border: `1.5px solid ${t.border}`, background: collapsed ? "#eff6ff" : t.card, borderRadius: 16, padding: "3px 9px", cursor: "pointer", fontSize: 12, color: collapsed ? "#3b82f6" : t.text2, fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0 }}>
+                    {collapsed ? "▼" : "▲"}
+                  </button>
+                )}
               </div>
-              <DanhTuongSection t={t} q1={q1} />
+              {!collapsed && q1 && (
+                <div style={{ marginTop: 12 }}>
+                  {dtHit1 ? (
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#dbeafe", border: "1.5px solid #93c5fd", borderRadius: 10, padding: "10px 14px" }}>
+                      <span style={{ fontSize: 20 }}>✅</span>
+                      <div>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: "#1e40af", fontFamily: "monospace" }}>{dtHit1.code}</div>
+                        <div style={{ fontSize: 12, color: "#6b7280" }}>Cột <b>{dtHit1.colNum}</b> · Hàng <b>{dtHit1.row + 1}</b> · {DT_GROUPS[dtHit1.gi].label}</div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#fef2f2", border: "1.5px solid #fecaca", borderRadius: 10, padding: "10px 14px" }}>
+                      <span style={{ fontSize: 20 }}>❌</span>
+                      <div style={{ fontSize: 13, color: "#dc2626" }}>Không tìm thấy mã &ldquo;{q1}&rdquo;</div>
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           )}
+
+          {mode === "compare" && (
+            <>
+              <div style={inputBox(foc1, "#3b82f6")}>
+                <span style={{ fontSize: 16 }}>🪡</span>
+                <input autoFocus type="search" value={q1}
+                  onChange={e => setQ1(e.target.value)}
+                  onFocus={() => setFoc1(true)} onBlur={() => setFoc1(false)}
+                  placeholder="Mã chỉ 1..."
+                  style={{ flex: 1, border: "none", outline: "none", fontSize: 15, color: t.text, background: "transparent", fontFamily: "monospace", fontWeight: 600 }}
+                />
+                {q1 && <button onClick={() => setQ1("")} style={{ border: "none", background: t.seg, color: t.text2, borderRadius: "50%", width: 22, height: 22, cursor: "pointer", fontSize: 12, padding: 0 }}>✕</button>}
+                {scrolled && (
+                  <button onClick={() => setCollapsed(c => !c)} title={collapsed ? "Mở rộng" : "Thu gọn"} style={{ border: `1.5px solid ${t.border}`, background: collapsed ? "#eff6ff" : t.card, borderRadius: 16, padding: "3px 9px", cursor: "pointer", fontSize: 12, color: collapsed ? "#3b82f6" : t.text2, fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0 }}>
+                    {collapsed ? "▼" : "▲"}
+                  </button>
+                )}
+              </div>
+              {!collapsed && (<>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "10px 0" }}>
+                <div style={{ flex: 1, height: 1, background: t.border }} />
+                <span style={{ fontSize: 11, color: t.muted, fontWeight: 700 }}>SO SÁNH VỚI</span>
+                <div style={{ flex: 1, height: 1, background: t.border }} />
+              </div>
+              <div style={inputBox(foc2, "#0ea5e9")}>
+                <span style={{ fontSize: 16 }}>🔵</span>
+                <input type="search" value={q2}
+                  onChange={e => setQ2(e.target.value)}
+                  onFocus={() => setFoc2(true)} onBlur={() => setFoc2(false)}
+                  placeholder="Mã chỉ 2..."
+                  style={{ flex: 1, border: "none", outline: "none", fontSize: 15, color: t.text, background: "transparent", fontFamily: "monospace", fontWeight: 600 }}
+                />
+                {q2 && <button onClick={() => setQ2("")} style={{ border: "none", background: t.seg, color: t.text2, borderRadius: "50%", width: 22, height: 22, cursor: "pointer", fontSize: 12, padding: 0 }}>✕</button>}
+              </div>
+              {(q1 || q2) && (
+                <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+                  {[{ q: q1, h: dtHit1, icon: "🪡", bg: "#dbeafe", bd: "#93c5fd", lbl: "#1e40af" }, { q: q2, h: dtHit2, icon: "🔵", bg: "#e0f2fe", bd: "#bae6fd", lbl: "#075985" }]
+                    .filter(x => x.q)
+                    .map((x, i) => (
+                      <div key={i} style={{ flex: 1, minWidth: 120, background: x.h ? x.bg : "#fef2f2", border: `1.5px solid ${x.h ? x.bd : "#fecaca"}`, borderRadius: 10, padding: "8px 12px", display: "flex", alignItems: "center", gap: 8 }}>
+                        <span>{x.h ? x.icon : "❌"}</span>
+                        {x.h ? (
+                          <div>
+                            <div style={{ fontSize: 13, fontWeight: 700, color: x.lbl, fontFamily: "monospace" }}>{x.h.code}</div>
+                            <div style={{ fontSize: 11, color: "#6b7280" }}>Cột {x.h.colNum} · Hàng {x.h.row + 1}</div>
+                          </div>
+                        ) : <div style={{ fontSize: 12, color: "#dc2626" }}>Không tìm thấy</div>}
+                      </div>
+                    ))}
+                </div>
+              )}
+              {dtHit1 && dtHit2 && (
+                <div style={{ marginTop: 10, background: "linear-gradient(135deg,#dbeafe,#e0f2fe)", border: "1.5px solid #93c5fd", borderRadius: 10, padding: "10px 14px", display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, color: "#374151" }}>
+                  ↔️ So sánh <span style={{ background: "#93c5fd", borderRadius: 6, padding: "1px 8px", fontFamily: "monospace" }}>{dtHit1.code}</span> với <span style={{ background: "#bae6fd", borderRadius: 6, padding: "1px 8px", fontFamily: "monospace" }}>{dtHit2.code}</span>
+                </div>
+              )}
+              </>)}
+            </>
+          )}
+
+          {!collapsed && mode === "scan" && (
+            <>
+              <div style={{ position: "relative" }}>
+                <textarea
+                  value={scanText} onChange={e => setScanText(e.target.value)}
+                  placeholder="Dán danh sách mã chỉ Danh tường: D538, DT540, D50001..."
+                  style={{ width: "100%", minHeight: 60, padding: "10px 12px", fontSize: 13, fontFamily: "monospace", fontWeight: 600, color: t.text, background: t.inputBg, border: `2px solid ${t.inputBorder}`, borderRadius: 12, outline: "none", resize: "vertical" }}
+                />
+              </div>
+              {dtScanFound.length > 0 && (
+                <div style={{ display: "flex", gap: 12, marginTop: 10, flexWrap: "wrap", alignItems: "flex-start" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, background: "#eff6ff", border: "1px solid #93c5fd", borderRadius: 8, padding: "6px 10px" }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: "#1e40af" }}>
+                      {dtScanFound.length} mã tìm thấy
+                    </span>
+                    <span style={{ fontSize: 11, color: "#6b7280" }}>→ xem danh sách bên phải</span>
+                  </div>
+                  {dtScanMissed.length > 0 && (
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: "#dc2626", marginBottom: 5, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                        ❌ Không có trong bảng
+                      </div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                        {dtScanMissed.map((c, i) => (
+                          <span key={i} style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 7, padding: "3px 9px", fontSize: 11, fontWeight: 600, color: "#dc2626", fontFamily: "monospace" }}>
+                            {c}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+
+          </>)}
 
         </div>
       </div>
@@ -1292,6 +1502,89 @@ export default function Home() {
         })}
       </main>}
 
+      {/* ── DT CHARTS ── */}
+      {brand === "dantuong" && <main style={{ maxWidth: 960, margin: "0 auto", padding: "24px 16px 40px" }}>
+        <div style={{ textAlign: "center", marginBottom: 16 }}>
+          <span style={{ fontSize: 12, color: t.muted }}>Tổng {DANTUONG_TOTAL} mã · 75 cột</span>
+        </div>
+        {DT_GROUPS.map((grp, gi) => {
+          const chartDtPins = dtPins.filter(p => p.hit.groupId === grp.id);
+          const isActive = chartDtPins.length > 0;
+          const isFocused = focusedDtScan?.groupId === grp.id;
+          return (
+            <div
+              key={grp.id}
+              ref={el => { dtChartRefs.current[grp.id] = el; }}
+              style={{ marginBottom: 28 }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" }}>
+                <div style={{ width: 3, height: 18, borderRadius: 2, background: isActive ? "#3b82f6" : isDark ? "#1e3a5f" : "#dbeafe" }} />
+                <span style={{ fontSize: 11, fontWeight: 700, color: isActive ? "#1e40af" : t.muted, textTransform: "uppercase", letterSpacing: "0.1em" }}>
+                  {grp.label}
+                </span>
+                {isActive && mode === "scan" && (
+                  <span style={{ background: "#dbeafe", border: "1px solid #93c5fd", borderRadius: 8, padding: "2px 9px", fontSize: 11, fontWeight: 700, color: "#1e40af" }}>
+                    🪡 {chartDtPins.length} mã
+                  </span>
+                )}
+                {isActive && mode !== "scan" && chartDtPins.map((p, i) => (
+                  <span key={i} style={{
+                    background: i === 0 ? "#dbeafe" : "#e0f2fe",
+                    border: `1px solid ${i === 0 ? "#93c5fd" : "#bae6fd"}`,
+                    borderRadius: 8, padding: "2px 9px",
+                    fontSize: 11, fontWeight: 700,
+                    color: i === 0 ? "#1e40af" : "#075985",
+                    fontFamily: "monospace",
+                  }}>
+                    {i === 0 ? "🪡" : "🔵"} {p.hit.code}
+                  </span>
+                ))}
+                <span style={{ flex: 1 }} />
+                {unlocked && (
+                  <>
+                    <button
+                      onClick={() => setDtChartLocks(prev => ({ ...prev, [grp.id]: !isDtChartLocked(grp.id) }))}
+                      style={{
+                        border: `1.5px solid ${isDtChartLocked(grp.id) ? "#d1d5db" : "#7c3aed"}`,
+                        background: isDtChartLocked(grp.id) ? "transparent" : "rgba(124,58,237,0.9)",
+                        color: isDtChartLocked(grp.id) ? t.muted : "#fff",
+                        cursor: "pointer", fontSize: 10, fontWeight: 700,
+                        padding: "2px 8px", borderRadius: 6,
+                      }}
+                    >{isDtChartLocked(grp.id) ? "Cho phép kéo" : "Khóa vị trí"}</button>
+                    {!isDtChartLocked(grp.id) && (
+                      <button
+                        onClick={() => setDtChartResets(prev => ({ ...prev, [grp.id]: (prev[grp.id] || 0) + 1 }))}
+                        style={{
+                          border: "1.5px solid #fca5a5",
+                          background: "transparent",
+                          color: "#dc2626",
+                          cursor: "pointer", fontSize: 10, fontWeight: 700,
+                          padding: "2px 8px", borderRadius: 6,
+                        }}
+                      >Reset</button>
+                    )}
+                  </>
+                )}
+              </div>
+              <div style={{
+                borderRadius: 16, overflow: "hidden",
+                boxShadow: isFocused
+                  ? "0 0 0 3px #f59e0b, 0 12px 36px rgba(245,158,11,0.25)"
+                  : isActive
+                    ? "0 0 0 2px #3b82f6, 0 12px 36px rgba(59,130,246,0.18)"
+                    : "0 2px 12px rgba(0,0,0,0.08)",
+                border: `2px solid ${isFocused ? "#f59e0b" : isActive ? "#3b82f6" : "transparent"}`,
+                transition: "all 0.35s cubic-bezier(0.4,0,0.2,1)",
+                background: t.card,
+              }}>
+                <DtChartImage grp={grp} gi={gi} pins={chartDtPins} focusedCode={mode === "scan" ? focusedDtScan?.code ?? null : null} locked={isDtChartLocked(grp.id)} resetSignal={dtChartResets[grp.id] || 0} />
+              </div>
+            </div>
+          );
+        })}
+      </main>}
+
       {/* ── FLOATING PANEL: scan found codes ── */}
       {brand !== "dantuong" && mode === "scan" && scanFound.length > 0 && (
         <div style={{
@@ -1347,6 +1640,61 @@ export default function Home() {
         </div>
       )}
 
+
+      {/* ── FLOATING PANEL: DT scan found codes ── */}
+      {brand === "dantuong" && mode === "scan" && dtScanFound.length > 0 && (
+        <div style={{
+          position: "fixed", right: 10, top: "50%", transform: "translateY(-50%)",
+          width: 88, zIndex: 50,
+          background: t.card,
+          borderRadius: 14,
+          boxShadow: "0 8px 28px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.1)",
+          border: `1.5px solid ${t.border}`,
+          display: "flex", flexDirection: "column",
+          maxHeight: "70vh", overflow: "hidden",
+        }}>
+          <div style={{
+            padding: "8px 6px 6px", textAlign: "center",
+            borderBottom: `1px solid ${t.border}`,
+            background: isDark ? "#1e3a5f" : "#eff6ff",
+            borderRadius: "12px 12px 0 0",
+          }}>
+            <div style={{ fontSize: 10, fontWeight: 800, color: "#3b82f6", letterSpacing: "0.04em" }}>✅ {dtScanFound.length} MÃ</div>
+            <div style={{ fontSize: 9, color: t.muted, marginTop: 1 }}>Bấm để xem</div>
+          </div>
+          <div style={{ overflow: "auto", padding: "6px 5px", display: "flex", flexDirection: "column", gap: 4, flex: 1 }}>
+            {dtScanFound.map((h, i) => {
+              const isSelected = focusedDtScan?.code === h.code;
+              return (
+                <button
+                  key={i}
+                  onClick={() => scrollToDtCode(h)}
+                  title={`Cột ${h.colNum} · Hàng ${h.row + 1}`}
+                  style={{
+                    border: "1.5px solid",
+                    borderColor: isSelected ? "#3b82f6" : "#93c5fd",
+                    borderRadius: 8,
+                    padding: "5px 3px",
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    fontFamily: "monospace",
+                    cursor: "pointer",
+                    background: isSelected ? "#3b82f6" : "#dbeafe",
+                    color: isSelected ? "white" : "#1e40af",
+                    textAlign: "center",
+                    transition: "all 0.18s",
+                    width: "100%",
+                    lineHeight: 1.3,
+                    wordBreak: "break-all",
+                  }}
+                >
+                  {h.code}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <style>{`
         @keyframes pa {
