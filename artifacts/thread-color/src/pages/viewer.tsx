@@ -439,54 +439,72 @@ function renderDesign(
 
   const BRIDGE_THRESHOLD = 30; // stitch units (~3mm)
 
-  // ─── Thread renderer — stitchcount.app technique ─────────────────
-  // Radial gradient centered at the MIDPOINT of each stitch:
-  //   bright at center  →  true color  →  slight shadow at round caps
-  // This "fiber glow" is exactly what real embroidery looks like:
-  //   ∙ Satin areas → all stitches bright in middle → uniform sheen band
-  //   ∙ Fill areas  → stitch centers form a corrugated texture
-  //   ∙ Round caps  → appear slightly darker, bounding each stitch clearly
-  //
-  // lineWidth clamped [2, 9] px at canvas-pixel scale:
-  //   scale × 5  gives ~0.5 mm thread — fills design area like real embroidery.
-  const lw = Math.max(2, Math.min(9, scale * 5));
-  ctx.lineWidth = lw;
+  const lw = Math.max(2, Math.min(12, scale * 6));
   ctx.lineCap  = "round";
   ctx.lineJoin = "round";
 
-  // Proportional RGB multiply — preserves hue in dark shadows.
   function tc(hex: string, f: number): string {
     const n = parseInt(hex.replace("#","").padEnd(6,"0").slice(0,6), 16);
     const q = (v:number) => Math.max(0,Math.min(255,Math.round(v)));
     return `#${q(((n>>16)&0xff)*f).toString(16).padStart(2,"0")}${q(((n>>8)&0xff)*f).toString(16).padStart(2,"0")}${q((n&0xff)*f).toString(16).padStart(2,"0")}`;
   }
 
-  function drawThread(x1:number,y1:number,x2:number,y2:number,color:string) {
+  const tonesCache = new Map<string, {s055:string;s075:string;base:string;h145:string;h155:string;h135:string;s080:string;s058:string;spec:string}>();
+  function getTones(color: string) {
+    let t = tonesCache.get(color);
+    if (!t) {
+      t = {s055:tc(color,0.55),s075:tc(color,0.75),base:color,h145:tc(color,1.45),h155:tc(color,1.55),h135:tc(color,1.35),s080:tc(color,0.80),s058:tc(color,0.58),spec:tc(color,1.7)};
+      tonesCache.set(color, t);
+    }
+    return t;
+  }
+
+  function drawThread(x1:number,y1:number,x2:number,y2:number,tones:{s055:string;s075:string;base:string;h145:string;h155:string;h135:string;s080:string;s058:string;spec:string}) {
     const dx = x2-x1, dy = y2-y1;
     const len = Math.hypot(dx, dy);
     if (len < 0.3) return;
 
-    // Radial gradient from stitch MIDPOINT outward to just past stitch ends.
-    // r = len × 0.62 so at each round cap (distance len/2 from center)
-    // gradient position = 0.81 → interpolating between stop 0.55 and 1.0
-    // → cap color = tc(color, 0.73) — slightly darker than true, not black.
+    const nx = -dy/len, ny = dx/len;
+    const halfW = lw * 0.55;
     const mx = (x1+x2)*0.5, my = (y1+y2)*0.5;
-    const r  = len * 0.62;
-    const g  = ctx.createRadialGradient(mx, my, 0, mx, my, r);
-    g.addColorStop(0,    tc(color, 1.38)); // highlight at stitch center
-    g.addColorStop(0.55, color);           // true color
-    g.addColorStop(1,    tc(color, 0.70)); // shadow at stitch ends / caps
 
+    const g = ctx.createLinearGradient(
+      mx + nx * halfW, my + ny * halfW,
+      mx - nx * halfW, my - ny * halfW
+    );
+    g.addColorStop(0,    tones.s055);
+    g.addColorStop(0.15, tones.s075);
+    g.addColorStop(0.35, tones.base);
+    g.addColorStop(0.48, tones.h145);
+    g.addColorStop(0.55, tones.h155);
+    g.addColorStop(0.62, tones.h135);
+    g.addColorStop(0.75, tones.base);
+    g.addColorStop(0.88, tones.s080);
+    g.addColorStop(1,    tones.s058);
+
+    ctx.lineWidth = lw;
     ctx.strokeStyle = g;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
+
+    if (lw > 3.5) {
+      ctx.lineWidth = Math.max(0.5, lw * 0.12);
+      ctx.strokeStyle = tones.spec;
+      ctx.globalAlpha = 0.3;
+      const offX = nx * halfW * 0.12, offY = ny * halfW * 0.12;
+      ctx.beginPath();
+      ctx.moveTo(x1 + offX, y1 + offY);
+      ctx.lineTo(x2 + offX, y2 + offY);
+      ctx.stroke();
+      ctx.globalAlpha = 1.0;
+    }
   }
 
-  // Render each color segment stitch-by-stitch
   for (const seg of segments) {
     const color = colors[seg.ci] ?? colors[seg.ci % colors.length] ?? "#ffffff";
+    const tones = getTones(color);
     let penDown = false;
     let lastSX = 0, lastSY = 0;
     let lastRawX = 0, lastRawY = 0;
@@ -496,7 +514,7 @@ function renderDesign(
       const sx = toSX(s.x), sy = toSY(s.y);
 
       if (s.type === "STITCH") {
-        if (penDown) drawThread(lastSX, lastSY, sx, sy, color);
+        if (penDown) drawThread(lastSX, lastSY, sx, sy, tones);
         lastSX = sx; lastSY = sy;
         lastRawX = s.x; lastRawY = s.y;
         penDown = true;
@@ -902,21 +920,36 @@ export default function Viewer() {
 
                 {/* Edit Colors card */}
                 <div style={{background:"#131929",border:"1px solid #1e2a42",borderRadius:10,padding:"14px 16px"}}>
-                  <div style={{fontSize:12,fontWeight:700,color:"#e8e8f0",marginBottom:10}}>Edit Colors</div>
-                  <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
+                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
+                    <span style={{fontSize:12,fontWeight:700,color:"#e8e8f0"}}>Chỉnh màu</span>
+                    <button onClick={()=>setEditedColors([...design.palette])}
+                      style={{background:"none",border:"none",color:"#4A9EFF",fontSize:10,cursor:"pointer",padding:0}}>
+                      Reset
+                    </button>
+                  </div>
+                  <div style={{display:"flex",flexDirection:"column",gap:4}}>
                     {editedColors.slice(0,design.colorCount).map((c,i)=>(
-                      <label key={i} style={{position:"relative",cursor:"pointer"}} title={`Color ${i+1}: ${c}`}>
-                        <div style={{width:28,height:28,borderRadius:6,background:c,border:"2px solid rgba(255,255,255,0.15)",cursor:"pointer",boxShadow:"0 1px 4px rgba(0,0,0,0.4)"}}/>
-                        <input type="color" value={c} onChange={e=>updateColor(i,e.target.value)}
-                          ref={el=>{colorInputRefs.current[i]=el;}}
-                          style={{position:"absolute",inset:0,opacity:0,width:"100%",height:"100%",cursor:"pointer"}}/>
-                      </label>
+                      <div key={i} style={{display:"flex",alignItems:"center",gap:6}}>
+                        <span style={{fontSize:9,color:"#4a5580",width:12,textAlign:"right",flexShrink:0,fontWeight:600}}>{i+1}</span>
+                        <label style={{position:"relative",cursor:"pointer",flexShrink:0}}>
+                          <div style={{width:22,height:22,borderRadius:5,background:c,border:"1.5px solid rgba(255,255,255,0.18)",cursor:"pointer",boxShadow:"0 1px 3px rgba(0,0,0,0.4)"}}/>
+                          <input type="color" value={c} onChange={e=>updateColor(i,e.target.value)}
+                            ref={el=>{colorInputRefs.current[i]=el;}}
+                            style={{position:"absolute",inset:0,opacity:0,width:"100%",height:"100%",cursor:"pointer"}}/>
+                        </label>
+                        <input type="text" defaultValue={c.toUpperCase()} key={c} spellCheck={false}
+                          onBlur={e=>{
+                            let v=e.target.value.trim();
+                            if(!v.startsWith("#"))v="#"+v;
+                            if(/^#[0-9A-Fa-f]{6}$/.test(v)){updateColor(i,v);}
+                            else{e.target.value=c.toUpperCase();}
+                          }}
+                          onKeyDown={e=>{if(e.key==="Enter")(e.target as HTMLInputElement).blur();}}
+                          style={{flex:1,minWidth:0,background:"#0d1117",border:"1px solid #1e2a42",borderRadius:4,color:"#9ca3af",
+                            fontSize:10,fontFamily:"monospace",padding:"3px 6px",outline:"none",letterSpacing:0.5}}/>
+                      </div>
                     ))}
                   </div>
-                  <button onClick={()=>setEditedColors([...design.palette])}
-                    style={{marginTop:10,background:"none",border:"none",color:"#4A9EFF",fontSize:11,cursor:"pointer",padding:0}}>
-                    Reset màu gốc
-                  </button>
                 </div>
 
                 {/* ── Stitch Order panel ── */}
