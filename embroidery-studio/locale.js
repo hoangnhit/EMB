@@ -1,4 +1,6 @@
 const words={
+"Bảng chung · Tự cập nhật": "Shared catalogue · Live updates", "Quản trị bảng chung": "Manage shared catalogue", "Nhập bảng từ máy này": "Import charts from this device", "Mở quyền sửa": "Unlock editing", "Nhập token GitHub của hoangnhit có quyền Contents: Read and write trên repo EMB. Token chỉ dùng trong phiên này.": "Enter a GitHub token for hoangnhit with Contents: Read and write on EMB. The token is held for this session only.", "Chưa kết nối bảng chung · Đang thử lại": "Shared catalogue offline · Retrying", "Kiểm tra token và kết nối rồi thử lại.": "Check your token and connection, then try again.", "Máy này chưa có bảng cũ.": "No previous charts on this device.", "Đã cập nhật bảng chung.": "Shared catalogue updated.", "Đưa các bảng trên máy này lên danh mục công khai? Bảng trùng ID sẽ dùng bản trên máy.": "Publish charts from this device? Local charts replace shared charts with matching IDs.", "Bảng chung vừa thay đổi. Hãy mở lại để sửa.": "The catalogue changed. Reopen editing to use the latest version.", "Chưa lưu lên bảng chung. Kiểm tra quyền ghi, kết nối và kích thước dữ liệu (tối đa 24 MB).": "Could not publish. Check write permission, connection and catalogue size (24 MB maximum).",
+
 "− Thu nhỏ":"− Zoom out","+ Phóng to":"+ Zoom in",
 "Vừa khung":"Fit to view","Thu nhỏ":"Zoom out","Phóng to":"Zoom in",
 "Số mũi":"Stitches",

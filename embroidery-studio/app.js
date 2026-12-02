@@ -1,3 +1,4 @@
+import {readShared,publishShared,unlock,unlocked,lock} from './shared.js';
 import {t} from './locale.js';
 import {locate} from './layout.js';
 import {scanImage} from './scan.js';
@@ -23,6 +24,24 @@ async function storage(mode, operation) {
 let boards = structuredClone(seed);
 let brands = [];
 let filter;
+let revision='';
+let reading=false;
+let localCopy;
+let syncEpoch=0;
+async function refreshShared(){
+  if(reading||writing||editing||document.hidden)return;
+  reading=true;
+  const epoch=syncEpoch;
+  try {
+    const {sha,data}=await readShared();
+    if(epoch!==syncEpoch||writing||editing)return;
+    if(!validate(data))throw Error('invalid');
+    if(sha!==revision){boards=data.boards;brands=data.brands||[];revision=sha;render();}
+    $('sharedStatus').textContent=t('Bảng chung · Tự cập nhật');
+  } catch { $('sharedStatus').textContent=t('Chưa kết nối bảng chung · Đang thử lại'); }
+  finally {reading=false;}
+}
+
 const brandOf = board => board.brand ?? '';
 const brandTitle = board => brandOf(board) || t('Chưa phân hãng');
 function brandNames() {
@@ -50,22 +69,23 @@ function notify(message) {
 }
 
 async function save(update, message, nextBrands = brands) {
-  if (writing) return false;
+  if (writing || !editing || !unlocked() || !revision) return false;
   writing = true;
   try {
     const next = structuredClone(boards);
     const replacement = update(next);
-    await storage('readwrite', store => {
-      store.put(nextBrands,'brands');
-      return store.put(replacement ?? next, 'boards');
-    });
+    revision=await publishShared({version:1,boards:replacement??next,brands:nextBrands},revision);
+    syncEpoch++;
     brands = nextBrands;
     boards = replacement ?? next;
     render();
     notify(message);
     return true;
-  } catch {
-    notify(t('Không lưu được. Vui lòng kiểm tra dung lượng trình duyệt và thử lại.'));
+  } catch(error) {
+    if(error.message==='conflict'){
+      editing=false;lock();render();setTimeout(refreshShared,0);
+      notify(t('Bảng chung vừa thay đổi. Hãy mở lại để sửa.'));
+    }else notify(t('Chưa lưu lên bảng chung. Kiểm tra quyền ghi, kết nối và kích thước dữ liệu (tối đa 24 MB).'));
     return false;
   } finally {
     writing = false;
@@ -199,7 +219,7 @@ function render() {
     const info = element('div', '');
     info.append(element('h3', '', board.name), element('p', '', brandTitle(board) + ' · ' + board.labels.length + t(' nhãn') + (board.labels.some(l=>l.review) ? ' · '+board.labels.filter(l=>l.review).length+t(' cần kiểm tra (viền cam)') : '')));
     head.append(info);
-    if (board.labels.some(item=>item.review)) {
+    if (editing && board.labels.some(item=>item.review)) {
       head.append(button(t('Đối chiếu từng ô'),'outline',()=>startReview(board)));
     }
     const original = button(t('Xem ảnh gốc'),'outline',()=>{
@@ -250,7 +270,7 @@ function render() {
       const position = positions.get(label.id);
       const key = board.id + '/' + label.id;
       const tag = button(label.code, 'tag', () => {
-        if (!editing && label.review) { startReview(board,label.id); return; }
+        
         if (editing) {
           if (moving) {
             notify(t('Bấm lên ảnh để đặt vị trí mới của nhãn.'));
@@ -430,9 +450,24 @@ $('importFile').onchange = async event => {
   }
 };
 $('mode').onclick = () => {
-  editing = !editing;
-  moving = null;
-  render();
+  if(writing)return;
+  if(editing){editing=false;syncEpoch++;lock();moving=null;render();void refreshShared();return;}
+  $('adminKey').value='';$('authError').textContent='';$('authDialog').showModal();
+};
+$('authForm').onsubmit=async event=>{
+  event.preventDefault();
+  try{
+    await unlock($('adminKey').value.trim());$('adminKey').value='';
+    syncEpoch++;const {sha,data}=await readShared();if(!validate(data))throw Error();
+    revision=sha;boards=data.boards;brands=data.brands||[];editing=true;render();$('authDialog').close();
+  }catch{lock();$('authError').textContent=t('Kiểm tra token và kết nối rồi thử lại.');}
+};
+$('localPublish').onclick=async()=>{
+  if(!localCopy?.boards?.length){notify(t('Máy này chưa có bảng cũ.'));return;}
+  if(!confirm(t('Đưa các bảng trên máy này lên danh mục công khai? Bảng trùng ID sẽ dùng bản trên máy.')))return;
+  const merged=new Map(boards.map(b=>[b.id,b]));
+  for(const b of localCopy.boards)merged.set(b.id,b);
+  await save(()=>[...merged.values()],t('Đã cập nhật bảng chung.'),[...new Set([...brands,...localCopy.brands])]);
 };
 $('add').onclick = () => openBoard();
 $('query').oninput = () => {
@@ -451,32 +486,14 @@ $('clear').onclick = () => {
 document.querySelectorAll('[data-close]').forEach(node => {
   node.onclick = () => node.closest('dialog').close();
 });
-$('mode').disabled = true;
-try {
-  boards = (await storage('readonly', store => store.get('boards'))) ?? boards;
-  brands = (await storage('readonly', store => store.get('brands'))) ?? [];
-  if (!await storage('readonly',store=>store.get('splitBrandsV1'))) {
-    const gingko = brandNames().find(name=>/G[I]?NGK?O/i.test(name) || /GINKGO/i.test(name)) || 'GINGKO';
-    for (const board of boards) {
-      const codes = new Set(board.labels.map(label=>label.code));
-      const pictured = board.name.trim()==='1123' && codes.has('G692') && codes.has('G796');
-      if (!brandOf(board) && (pictured || seed.some(sample=>sample.image===board.image))) board.brand = gingko;
-    }
-    await storage('readwrite',store=>{
-      store.put(boards,'boards');
-      return store.put(true,'splitBrandsV1');
-    });
-  }
-  $('mode').disabled = false;
-} catch {
-  notify(t('Trình duyệt hiện không cho phép lưu cập nhật.'));
-}
+try{
+  const saved=await storage('readonly',s=>s.get('boards'));
+  if(saved)localCopy={boards:saved,brands:(await storage('readonly',s=>s.get('brands')))??[]};
+}catch{}
 render();
-
-for (const board of boards) {
-  if ((!board.labels.length && !board.scanDone) || (board.image.startsWith('data:') && !board.reviewScanned)) void queueScan(board.id);
-}
-
+await refreshShared();
+setInterval(refreshShared,10000);
+document.addEventListener('visibilitychange',refreshShared);
 $('addBrand').onclick = () => {
   $('brandForm').reset();
   $('brandDialog').showModal();
