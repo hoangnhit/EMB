@@ -1,0 +1,7 @@
+[build]
+  base = "embroidery-studio"
+  command = "bash ../build-embroidery.sh"
+  publish = "."
+
+[build.environment]
+  NODE_VERSION = "22"
